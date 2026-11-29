@@ -1,6 +1,6 @@
 # Node hooks get their own runtime, so commits work without `mise activate`.
 default_language_version:
-  node: "26.13.0"
+  node: "26.13.1"
 
 # Vendored modules are other people's code, kept as fetched.
 exclude: "^vendor/"
