@@ -26,7 +26,7 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: actions/create-github-app-token@v3.3.0
+      - uses: actions/create-github-app-token@v3.4.0
         id: app
         with:
           client-id: ${{ secrets.DATOLABS_APP_CLIENT_ID }}
@@ -62,7 +62,7 @@ jobs:
       # writes: every tool is downloaded fresh and checked against mise.lock
       # (the action installs in locked mode when the lock file is present).
       # Only the tools the release needs are installed.
-      - uses: jdx/mise-action@v5.2.8
+      - uses: jdx/mise-action@v5.3.0
         with:
           cache: false
           install_args: go goreleaser syft
@@ -74,7 +74,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # GITHUB_TOKEN reaches this repository only; the App pushes the cask to
       # the tap.
-      - uses: actions/create-github-app-token@v3.3.0
+      - uses: actions/create-github-app-token@v3.4.0
         id: tap
         with:
           client-id: ${{ secrets.DATOLABS_APP_CLIENT_ID }}
@@ -145,7 +145,7 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
-      - uses: jdx/mise-action@v5.2.8
+      - uses: jdx/mise-action@v5.3.0
         with:
           cache: false
           install_args: github:modelcontextprotocol/registry
