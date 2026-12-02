@@ -142,6 +142,44 @@ func TestCallToolReturnsToolErrorsAsResults(t *testing.T) {
 	assert.True(t, res.IsError)
 }
 
+// traceKey stands for a value such as a trace span that instrumentation
+// keeps in a context.
+type traceKey struct{}
+
+// traced records, for every request it sends, the traceKey value of the
+// request's context.
+type traced struct {
+	mu   sync.Mutex
+	seen []any
+}
+
+func (t *traced) RoundTrip(r *http.Request) (*http.Response, error) {
+	t.mu.Lock()
+	t.seen = append(t.seen, r.Context().Value(traceKey{}))
+	t.mu.Unlock()
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestRequestsUpstreamKeepTheCallersContextValues(t *testing.T) {
+	t.Parallel()
+	ts, _ := fake(t, 0, true)
+	tr := &traced{}
+	client := upstream.New(ts.URL, &upstream.Options{HTTPClient: &http.Client{Transport: tr}})
+	ctx := context.WithValue(t.Context(), traceKey{}, "span")
+
+	_, listErr := client.ListTools(ctx, "")
+	_, callErr := client.CallTool(ctx, "", "fail", nil)
+
+	require.NoError(t, listErr)
+	require.NoError(t, callErr)
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	require.NotEmpty(t, tr.seen)
+	for _, v := range tr.seen {
+		assert.Equal(t, "span", v)
+	}
+}
+
 func TestUnreachableUpstream(t *testing.T) {
 	t.Parallel()
 	ts := httptest.NewServer(http.NotFoundHandler())
@@ -434,7 +472,7 @@ func TestListingRetryEndsWithTheCaller(t *testing.T) {
 	_, err := upstream.New(ts.URL, nil).ListTools(ctx, "")
 
 	require.ErrorIs(t, err, upstream.ErrUpstream, "the failure is kept")
-	require.ErrorIs(t, err, context.Canceled, "and why the retries stopped")
+	require.ErrorIs(t, err, context.DeadlineExceeded, "and why the retries stopped: the caller's deadline")
 }
 
 func TestRefusedHandshakeThatRecoversStillRetries(t *testing.T) {
