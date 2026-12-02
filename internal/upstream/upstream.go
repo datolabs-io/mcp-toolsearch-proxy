@@ -205,7 +205,7 @@ func (c *Client) CallTool(
 
 // listAll is List, unreported.
 func (c *Client) listAll(ctx context.Context, authorization string) (Listing, error) {
-	ctx, cancel := detach(ctx, c.list)
+	ctx, cancel := context.WithTimeout(ctx, c.list)
 	defer cancel()
 	delay := retryDelay
 	for retry := 0; ; retry++ {
@@ -229,7 +229,7 @@ func (c *Client) listAll(ctx context.Context, authorization string) (Listing, er
 func (c *Client) callOnce(
 	ctx context.Context, authorization, name string, args json.RawMessage,
 ) (*mcp.CallToolResult, error) {
-	ctx, cancel := detach(ctx, c.call)
+	ctx, cancel := context.WithTimeout(ctx, c.call)
 	defer cancel()
 	t := c.transport(authorization)
 	cs, err := c.connect(ctx, t)
@@ -399,23 +399,6 @@ func (c *Client) listOnce(ctx context.Context, authorization string) (Listing, b
 				c.maxPages)
 		}
 		params.Cursor = res.NextCursor
-	}
-}
-
-// detach returns a context for a request upstream: it ends when parent
-// does or after timeout, but carries none of parent's values. A caller's
-// context may hold what the SDK knows of the caller's own MCP session, such
-// as its protocol version, which go-sdk v1.8.0 would send on the upstream
-// connection's fallback initialize; an upstream then rightly refuses an
-// initialize that claims MCP 2026-07-28. It also drops trace context, so
-// once a go-sdk release stops the leak (go-sdk #1165), use the caller's
-// context with the timeout instead (issue #11).
-func detach(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	stop := context.AfterFunc(parent, cancel)
-	return ctx, func() {
-		stop()
-		cancel()
 	}
 }
 

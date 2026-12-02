@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -89,7 +90,7 @@ func TestCountCallsCountsEveryOtherTool(t *testing.T) {
 	after := count()
 
 	assert.Empty(t, before)
-	assert.Equal(t, map[string]any{"echo": float64(1)}, after)
+	assert.Equal(t, map[string]any{"echo": json.Number("1")}, after)
 }
 
 func TestWaitAnswersAfterTheSecondsGiven(t *testing.T) {
