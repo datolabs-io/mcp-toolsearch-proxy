@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.10.0...v0.10.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **upstream:** pass the caller's context upstream with go-sdk v1.9.0 ([#30](https://github.com/datolabs-io/mcp-toolsearch-proxy/issues/30)) ([b735f2a](https://github.com/datolabs-io/mcp-toolsearch-proxy/commit/b735f2af2cf9b1747f52ed6cfda9a4ab55433593))
+
 ## [0.10.0](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.9.0...v0.10.0) (2026-11-13)
 
 
