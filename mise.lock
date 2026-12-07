@@ -3,30 +3,30 @@
 lockfile_version = 3
 
 [[tools."github:modelcontextprotocol/registry"]]
-version = "1.8.16"
+version = "1.8.21"
 backend = "github:modelcontextprotocol/registry"
-specifiers = ["v1.8.16"]
+specifiers = ["v1.8.21"]
 
 [tools."github:modelcontextprotocol/registry".options]
 matching = "mcp-publisher"
 
 [tools."github:modelcontextprotocol/registry"."platforms.linux-x64"]
-checksum = "sha256:6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05"
+checksum = "sha256:ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.16/mcp-publisher_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/783140923"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137459"
 
 [tools."github:modelcontextprotocol/registry"."platforms.macos-arm64"]
-checksum = "sha256:5193b2c55627027cbda652ae8577aa3221fcff9ad743a011f830e81f361fa061"
+checksum = "sha256:6b4b18b59c111931361c34bfb27722cd0d41863ca16ada13d4823f25adf65fb7"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.16/mcp-publisher_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/783140977"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137461"
 
 [tools."github:modelcontextprotocol/registry"."platforms.windows-x64"]
-checksum = "sha256:ccf308f73d279f9f4e4ed9306ae64b3f8073552099fad4f017a8d974b557e274"
+checksum = "sha256:3603f3fa94d7abec7ae6d041e5502308ea4d62159979f61cde30ad7e168f223e"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.16/mcp-publisher_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/783141010"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137425"
 
 [[tools.gitleaks]]
 version = "8.30.1"

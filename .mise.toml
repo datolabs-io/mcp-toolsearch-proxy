@@ -10,7 +10,7 @@ pre-commit = "4.7.0"
 goreleaser = "2.20.3"
 syft = "1.57.2"
 # Publishes server.json to the MCP Registry; the release carries other binaries too.
-"github:modelcontextprotocol/registry" = { version = "v1.8.16", matching = "mcp-publisher", bin = "mcp-publisher" }
+"github:modelcontextprotocol/registry" = { version = "v1.8.21", matching = "mcp-publisher", bin = "mcp-publisher" }
 
 [hooks]
 postinstall = "pre-commit install -f"
