@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.11.0...v0.11.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **server:** mark failed batch calls in structured content and retry a failed call handshake once ([#39](https://github.com/datolabs-io/mcp-toolsearch-proxy/issues/39)) ([ef7b6f1](https://github.com/datolabs-io/mcp-toolsearch-proxy/commit/ef7b6f134a5ae1d44e5ffe28e83c3d58865dbd8a))
+
 ## [0.11.0](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.10.1...v0.11.0) (2026-12-08)
 
 
