@@ -248,7 +248,8 @@ func TestACallOutlastsTheReadTimeout(t *testing.T) {
 // client's calls keep their slots.
 func TestToolListChangesAreNotOffered(t *testing.T) {
 	t.Parallel()
-	opts := &server.Options{MaxInFlight: 1}
+	var inFlight atomic.Int64
+	opts := &server.Options{MaxInFlight: 1, OnInFlight: func(d int) { inFlight.Add(int64(d)) }}
 	ts := httptest.NewServer(server.Handler(newServer(t, opts, nil), opts))
 	t.Cleanup(ts.Close)
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, &mcp.ClientOptions{
@@ -262,6 +263,10 @@ func TestToolListChangesAreNotOffered(t *testing.T) {
 	require.NotNil(t, caps.Tools)
 	assert.False(t, caps.Tools.ListChanged, "the tools never change")
 	for range 3 {
+		// The client has its answer a moment before the server lets go of
+		// the slot; wait for that, which never happens while a stream that
+		// stays open holds it.
+		require.Eventually(t, func() bool { return inFlight.Load() == 0 }, 5*time.Second, 5*time.Millisecond)
 		res, cerr := cs.CallTool(t.Context(), callParams("echo", map[string]any{"text": "hi"}))
 		require.NoError(t, cerr)
 		assert.False(t, res.IsError)
