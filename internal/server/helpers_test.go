@@ -3,9 +3,11 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"syscall"
 	"testing"
 	"time"
 
@@ -128,4 +130,21 @@ func listing(c *upstream.Client) catalog.Lister {
 		l, err := c.List(ctx, authorization)
 		return catalog.Listing{Tools: l.Tools, Instructions: l.Instructions}, err
 	}
+}
+
+// unreachable returns the URL of a loopback port that refuses connections
+// for the whole test. The port stays bound, though nothing listens on it,
+// so a server that a test running in parallel starts cannot take it over,
+// as it can the port of a closed httptest server and then answer for it.
+func unreachable(t *testing.T) string {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = syscall.Close(fd) })
+	require.NoError(t, syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}))
+	sa, err := syscall.Getsockname(fd)
+	require.NoError(t, err)
+	in4, ok := sa.(*syscall.SockaddrInet4)
+	require.True(t, ok, "a bound IPv4 socket has an IPv4 address")
+	return fmt.Sprintf("http://127.0.0.1:%d", in4.Port)
 }

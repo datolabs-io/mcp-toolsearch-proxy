@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -62,7 +63,22 @@ type impatient struct {
 
 func (i impatient) RoundTrip(r *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(r.Context())
-	resp, err := i.next.RoundTrip(r.WithContext(ctx))
+	out := r.WithContext(ctx)
+	if r.Body != nil {
+		// The request body is read in full first. The front's server
+		// closes it once the response headers go back to the client,
+		// and on a busy runner they can come back, at the keepalive's
+		// start, before the transport has sent the body on: the write
+		// then fails and closes the connection under the response.
+		body, err := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		out.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	resp, err := i.next.RoundTrip(out)
 	if err != nil {
 		cancel()
 		return nil, err
