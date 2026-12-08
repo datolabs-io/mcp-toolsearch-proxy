@@ -248,9 +248,16 @@ func TestACallOutlastsTheReadTimeout(t *testing.T) {
 // client's calls keep their slots.
 func TestToolListChangesAreNotOffered(t *testing.T) {
 	t.Parallel()
+	opts := &server.Options{MaxInFlight: 1}
+	h := server.Handler(newServer(t, opts, nil), opts)
+	// Counted around the whole handler, so zero means the slot is free
+	// again: the limit lets go of it only as its handler returns.
 	var inFlight atomic.Int64
-	opts := &server.Options{MaxInFlight: 1, OnInFlight: func(d int) { inFlight.Add(int64(d)) }}
-	ts := httptest.NewServer(server.Handler(newServer(t, opts, nil), opts))
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inFlight.Add(1)
+		defer inFlight.Add(-1)
+		h.ServeHTTP(w, r)
+	}))
 	t.Cleanup(ts.Close)
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, &mcp.ClientOptions{
 		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {},
