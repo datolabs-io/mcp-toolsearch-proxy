@@ -24,6 +24,13 @@ type namedUpstream struct {
 	called             []string
 }
 
+func (u *namedUpstream) CallTool(_ context.Context, _, name string, _ json.RawMessage) (*mcp.CallToolResult, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.called = append(u.called, name)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: u.tool}}}, nil
+}
+
 func (u *namedUpstream) list(context.Context, string) (catalog.Listing, error) {
 	return catalog.Listing{
 		Tools: []*mcp.Tool{{
@@ -32,13 +39,6 @@ func (u *namedUpstream) list(context.Context, string) (catalog.Listing, error) {
 		}},
 		Instructions: u.instructions,
 	}, nil
-}
-
-func (u *namedUpstream) CallTool(_ context.Context, _, name string, _ json.RawMessage) (*mcp.CallToolResult, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	u.called = append(u.called, name)
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: u.tool}}}, nil
 }
 
 func (u *namedUpstream) calls() []string {
@@ -76,7 +76,10 @@ func TestRoutesKeepUpstreamsApart(t *testing.T) {
 			Name: server.ToolSearch, Arguments: map[string]any{"query": "records"},
 		})
 		require.NoError(t, err)
-		text := found.Content[0].(*mcp.TextContent).Text
+		require.NotEmpty(t, found.Content)
+		content, ok := found.Content[0].(*mcp.TextContent)
+		require.True(t, ok)
+		text := content.Text
 		assert.Contains(t, text, tc.own.tool, tc.path)
 		assert.NotContains(t, text, tc.other.tool, tc.path)
 
