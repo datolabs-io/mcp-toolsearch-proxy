@@ -30,9 +30,9 @@ counted across upstreams, since they share one limit, and carry no such label.
 
 The Go runtime and process collectors are included (`go_*`, `process_*`).
 
-`mcp_toolsearch_catalog_tools` is, for each upstream, the largest catalog rather than the one built last, so it does not move with which
-caller listed last. When the caller with the most tools stops using the proxy for longer than `-catalog-max-age`, it
-drops to the next largest.
+`mcp_toolsearch_catalog_tools` is, for each upstream, the largest catalog rather than the one built last, so it does not
+move with which caller listed last. When the caller with the most tools stops using the proxy for longer than
+`-catalog-max-age`, it drops to the next largest.
 
 ## Logs
 

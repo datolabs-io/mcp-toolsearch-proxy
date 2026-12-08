@@ -28,12 +28,12 @@ The package installs the binary, a hardened systemd unit, the `mcp-toolsearch-pr
 3. `sudo systemctl enable --now mcp-toolsearch-proxy`, and check `journalctl -u mcp-toolsearch-proxy` for
    `model loaded` and `listening`.
 
-The service uses about 250 MB with the model loaded. The unit caps it at 512 MB and sets `GOMEMLIMIT=450MiB`, so the
-Go runtime collects garbage harder before it nears the cap. What grows beyond that is bounded by settings: the catalogs
-kept (`TOOLSEARCH_MAX_CATALOGS` for each upstream, several MB each), the request bodies served at once (`MCP_MAX_IN_FLIGHT_BYTES`; a call
-holds about ten times its body while it runs) and what one call or listing takes from the upstream
-(`TOOLSEARCH_MAX_RESPONSE_BYTES`, held about three times over, per call in flight). If you raise them, raise
-`MemoryMax=` with a drop-in, and `GOMEMLIMIT` in the environment file with it.
+The service uses about 250 MB with the model loaded. The unit caps it at 512 MB and sets `GOMEMLIMIT=450MiB`, so the Go
+runtime collects garbage harder before it nears the cap. What grows beyond that is bounded by settings: the catalogs
+kept (`TOOLSEARCH_MAX_CATALOGS` for each upstream, several MB each), the request bodies served at once
+(`MCP_MAX_IN_FLIGHT_BYTES`; a call holds about ten times its body while it runs) and what one call or listing takes from
+the upstream (`TOOLSEARCH_MAX_RESPONSE_BYTES`, held about three times over, per call in flight). If you raise them,
+raise `MemoryMax=` with a drop-in, and `GOMEMLIMIT` in the environment file with it.
 
 A restart, including the one a package upgrade does, can cut off tool calls in flight. The proxy waits
 `MCP_SHUTDOWN_GRACE` for them to finish (by default `TOOLSEARCH_CALL_TIMEOUT` plus 15 s) and the unit's
