@@ -253,13 +253,15 @@ func TestCallReadsReachesEachUpstreamTool(t *testing.T) {
 	var out struct {
 		Results []*struct {
 			Arguments map[string]any `json:"arguments"`
+			Error     string         `json:"error"`
 		} `json:"results"`
 	}
 	decode(t, res.StructuredContent, &out)
 	require.Len(t, out.Results, 3)
 	assert.Equal(t, map[string]any{"word": "labas"}, out.Results[0].Arguments)
 	assert.Equal(t, map[string]any{"word": "hello"}, out.Results[1].Arguments)
-	assert.Nil(t, out.Results[2], "the refused call has no result")
+	require.NotNil(t, out.Results[2], "the refused call is there, not null")
+	assert.Contains(t, out.Results[2].Error, "call_destructive_tool", "with why it was refused")
 	var text strings.Builder
 	for _, c := range res.Content {
 		if tc, ok := c.(*mcp.TextContent); ok {

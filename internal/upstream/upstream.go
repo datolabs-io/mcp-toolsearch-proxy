@@ -193,7 +193,8 @@ func (c *Client) ListTools(ctx context.Context, authorization string) ([]*mcp.To
 // as they are, byte for byte, so numbers keep their precision. A tool that
 // fails reports so in the result; an error, an *Error, means the call got
 // no result, as for a result over the client's limit (ErrTooLarge). A call
-// is never retried, since one that failed may still have had its effect.
+// is never retried, since one that failed may still have had its effect;
+// only a failed handshake before it is, once.
 func (c *Client) CallTool(
 	ctx context.Context, authorization, name string, args json.RawMessage,
 ) (*mcp.CallToolResult, error) {
@@ -231,8 +232,7 @@ func (c *Client) callOnce(
 ) (*mcp.CallToolResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.call)
 	defer cancel()
-	t := c.transport(authorization)
-	cs, err := c.connect(ctx, t)
+	t, cs, err := c.connectForCall(ctx, authorization)
 	if err != nil {
 		return nil, classify(t.over(err), t.refused.Load(), false)
 	}
@@ -248,6 +248,30 @@ func (c *Client) callOnce(
 		return nil, classify(t.over(fmt.Errorf("%w: call tool: %w", ErrUpstream, err)), t.refused.Load(), true)
 	}
 	return res, nil
+}
+
+// connectForCall opens the connection for a tool call, trying once more
+// after a pause when the handshake fails: no call has been sent then, so
+// trying again cannot run the tool twice, and a gateway's fan-out fails now
+// and then on its own. An upstream that refused the caller, or answered
+// over the limit, is not tried again; neither is one the caller stopped
+// waiting for.
+func (c *Client) connectForCall(
+	ctx context.Context, authorization string,
+) (*withAuthorization, *mcp.ClientSession, error) {
+	t := c.transport(authorization)
+	cs, err := c.connect(ctx, t)
+	if err == nil || t.refused.Load() || t.tooLarge.Load() {
+		return t, cs, err
+	}
+	select {
+	case <-ctx.Done():
+		return t, nil, fmt.Errorf("%w (%w)", err, ctx.Err())
+	case <-time.After(retryDelay):
+	}
+	t = c.transport(authorization)
+	cs, err = c.connect(ctx, t)
+	return t, cs, err
 }
 
 // done reports the operation op, which started at start and ended with

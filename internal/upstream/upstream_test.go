@@ -462,6 +462,66 @@ func TestToolCallsAreNotRetried(t *testing.T) {
 	assert.Equal(t, 1, f.count("tools/call"), "a call may have had its effect")
 }
 
+func TestCallRetriesAFailedHandshakeOnce(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"initialize", "notifications/initialized"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			f := &flaky{fails: map[string]failure{step: {status: http.StatusInternalServerError, n: 1}}}
+			ts := flakyServer(t, f)
+
+			res, err := upstream.New(ts.URL, &upstream.Options{ProtocolVersion: "2025-11-25"}).
+				CallTool(t.Context(), "", "echo", nil)
+
+			require.NoError(t, err, "no call was sent, so the handshake is tried again")
+			assert.False(t, res.IsError)
+			assert.Equal(t, 2, f.count(step))
+			assert.Equal(t, 1, f.count("tools/call"))
+		})
+	}
+}
+
+func TestCallHandshakeIsRetriedOnlyOnce(t *testing.T) {
+	t.Parallel()
+	f := &flaky{fails: map[string]failure{"notifications/initialized": {status: http.StatusInternalServerError, n: -1}}}
+	ts := flakyServer(t, f)
+
+	_, err := upstream.New(ts.URL, &upstream.Options{ProtocolVersion: "2025-11-25"}).
+		CallTool(t.Context(), "", "echo", nil)
+
+	e := callError(t, err)
+	assert.False(t, e.Sent, "the tool was not called")
+	assert.Equal(t, 2, f.count("notifications/initialized"))
+	assert.Zero(t, f.count("tools/call"))
+}
+
+func TestCallHandshakeRetryEndsWithTheCaller(t *testing.T) {
+	t.Parallel()
+	f := &flaky{fails: map[string]failure{"notifications/initialized": {status: http.StatusInternalServerError, n: -1}}}
+	ts := flakyServer(t, f)
+	c := upstream.New(ts.URL, &upstream.Options{ProtocolVersion: "2025-11-25", CallTimeout: 100 * time.Millisecond})
+
+	_, err := c.CallTool(t.Context(), "", "echo", nil)
+
+	e := callError(t, err)
+	assert.Equal(t, upstream.ClassTimeout, e.Class, "the deadline cut the pause before the second try")
+	assert.False(t, e.Sent)
+	assert.Equal(t, 1, f.count("notifications/initialized"))
+}
+
+func TestCallHandshakeRefusingTheCallerIsNotRetried(t *testing.T) {
+	t.Parallel()
+	f := &flaky{fails: map[string]failure{"initialize": {status: http.StatusUnauthorized, n: -1}}}
+	ts := flakyServer(t, f)
+
+	_, err := upstream.New(ts.URL, &upstream.Options{ProtocolVersion: "2025-11-25"}).
+		CallTool(t.Context(), "Bearer expired", "echo", nil)
+
+	e := callError(t, err)
+	assert.Equal(t, upstream.ClassUnauthorized, e.Class)
+	assert.Equal(t, 1, f.count("initialize"))
+}
+
 func TestListingRetryEndsWithTheCaller(t *testing.T) {
 	t.Parallel()
 	f := &flaky{fails: map[string]failure{"tools/list": {status: http.StatusBadGateway, n: -1}}}

@@ -25,8 +25,9 @@ import (
 
 // recording is a fake upstream whose tools, listed in the order given,
 // record the arguments of every call as they arrived. Tool "broken"
-// answers with a JSON-RPC error, tool "hang" does not answer and tool
-// "big" answers with 4 KiB of text.
+// answers with a JSON-RPC error, tool "hang" does not answer, tool
+// "big" answers with 4 KiB of text and tool "structured" with structured
+// content.
 type recording struct {
 	listed  []*mcp.Tool
 	release chan struct{}
@@ -55,6 +56,11 @@ func (r *recording) server() *mcp.Server {
 				return &mcp.CallToolResult{Content: []mcp.Content{
 					&mcp.TextContent{Text: strings.Repeat("x", 4<<10)},
 				}}, nil
+			case "structured":
+				return &mcp.CallToolResult{
+					Content:           []mcp.Content{&mcp.TextContent{Text: `{"ok":true}`}},
+					StructuredContent: map[string]any{"ok": true},
+				}, nil
 			}
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "done"}}}, nil
 		})
