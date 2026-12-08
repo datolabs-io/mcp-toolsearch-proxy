@@ -1,10 +1,13 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -523,4 +526,57 @@ func TestCallReadsTakesAsManyCallsAsConfigured(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &s))
 		assert.Equal(t, c.want, s.Properties.Calls.MaxItems)
 	}
+}
+
+// failingCalls serves next, but answers a tools/call of tool with 500, as a
+// gateway does when it loses a request: no result, and no answer to read.
+func failingCalls(next http.Handler, tool string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var msg struct {
+			Method string `json:"method"`
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal(body, &msg)
+		if msg.Method == "tools/call" && msg.Params.Name == tool {
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func TestCallReadsMarksFailedCallsInStructuredContent(t *testing.T) {
+	t.Parallel()
+	gw := &gateway{}
+	up := httptest.NewServer(failingCalls(mcp.NewStreamableHTTPHandler(
+		func(r *http.Request) *mcp.Server { return gw.server(r.Header.Get("Authorization")) },
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
+	), "weather_get_alerts"))
+	t.Cleanup(up.Close)
+	client := upstream.New(up.URL, nil)
+	ts := httptest.NewServer(server.ProxyHandler(&server.Options{}, catalog.NewStore(listing(client), nil), client))
+	t.Cleanup(ts.Close)
+	cs := connect(t, ts.URL+"/mcp")
+
+	res := call(t, cs, server.ToolCallReads, map[string]any{"calls": []any{
+		map[string]any{"name": "weather_get_forecast", "arguments": map[string]any{"place": "Vilnius"}},
+		map[string]any{"name": "weather_get_alerts"},
+		map[string]any{"name": "weather_get_forecast", "arguments": map[string]any{"place": ""}},
+	}})
+
+	out := structured[struct {
+		Results []map[string]any `json:"results"`
+	}](t, res)
+	require.Len(t, out.Results, 3)
+	assert.Contains(t, out.Results[0]["forecast"], "Vilnius")
+	for _, i := range []int{1, 2} {
+		require.NotNil(t, out.Results[i], "call %d failed, which a client reading only this must see", i+1)
+		assert.NotEmpty(t, out.Results[i]["error"], "call %d", i+1)
+	}
+	assert.Contains(t, out.Results[1]["error"], "no result arrived", "the upstream lost the call")
+	assert.Contains(t, out.Results[2]["error"], "place is required", "the tool's own error")
 }

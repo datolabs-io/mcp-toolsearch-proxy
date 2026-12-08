@@ -103,7 +103,8 @@ func (t *tools) callReads(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 
 // batchResult joins the results of calls into one: each call's content
 // after a line naming it and whether it failed, and the structured content
-// of all of them, in order, when any has some.
+// of all of them, in order, when any has some: a call without any is there
+// as its text, under error when it failed.
 func (t *tools) batchResult(
 	ctx context.Context, calls []callInput, results []*mcp.CallToolResult, outcomes []string,
 ) *mcp.CallToolResult {
@@ -128,6 +129,19 @@ func (t *tools) batchResult(
 		structured = append(structured, res.StructuredContent)
 		anyStructured = anyStructured || res.StructuredContent != nil
 	}
+	// A client may read the structured content alone, so a call without
+	// any gets its text there rather than a bare null: an error as
+	// {"error": ...}, a result as {"text": ...}.
+	for i, s := range structured {
+		if s != nil {
+			continue
+		}
+		key := "text"
+		if results[i].IsError {
+			key = "error"
+		}
+		structured[i] = map[string]any{key: textOf(results[i])}
+	}
 	if anyStructured {
 		// Structured content is an object, so the list goes in one.
 		out.StructuredContent = map[string]any{"results": structured}
@@ -139,6 +153,17 @@ func (t *tools) batchResult(
 		wrongTool(ctx)
 	}
 	return out
+}
+
+// textOf joins the text content of res.
+func textOf(res *mcp.CallToolResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok {
+			parts = append(parts, t.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 // resultSize is about how many bytes res takes as JSON.

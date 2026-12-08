@@ -80,7 +80,8 @@ a connection kept per caller would outlive the token it carries. The SDK speaks 
 versions as the upstream requires. A listing that fails is tried again, `-list-retries` times (3 by default) with a
 pause that starts at 250 ms and doubles, all within the listing's timeout (`-list-timeout`, 15 s), unless the upstream
 refused the caller with 401 or 403: a gateway that fans out to many servers fails now and then on its own, and listing
-changes nothing. A tool call is never retried, since one that failed may still have had its effect.
+changes nothing. A tool call is never retried, since one that failed may still have had its effect. Its handshake
+is, once after 250 ms, when it fails without a 401 or 403: no call has been sent yet, so the tool cannot run twice.
 
 The call tools read their input strictly: only `name` and `arguments`, each once and in that case, and `arguments` an
 object in which no object, at any depth, repeats a key, so an approval prompt cannot show one tool or value while
@@ -112,7 +113,9 @@ that tool's schema.
 through the same checks; one that fails is reported on its own. They run four at a time, all within `-call-timeout`
 for the whole batch: a call still waiting for its turn when the time is up is not started. The result holds each
 call's content after a line with its number, tool and whether it failed, and is an error only when every call failed;
-structured content, when any call has some, is `{"results": [...]}` in order, since MCP wants an object there. Results
+structured content, when any call has some, is `{"results": [...]}` in order, since MCP wants an object there; a call
+without any is there as `{"error": ...}` when it failed and `{"text": ...}` when not, never a bare `null`, since a
+client may read the structured content alone. Results
 past `-max-response-bytes` for the whole batch are dropped as they arrive, with a note in their place. It is a tool of
 its own rather than another form of `call_read_tool`'s input, so that each input schema stays a plain object, and
 writes have no batch tool, so that each keeps its own approval in the client.
