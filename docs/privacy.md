@@ -36,7 +36,8 @@ through every tool and checks that it never shows up in the log.
 With `-metrics-addr`, Prometheus metrics count tool calls by the proxy's tool and outcome, operations upstream by
 kind and outcome, catalog builds by outcome, and searches by mode, with timings, the size of the largest catalog, the
 number kept and the requests in flight ([monitoring.md](monitoring.md) lists them). No label carries a query, an
-upstream tool name, a caller or a token: a name a client makes up is counted as `unknown`.
+upstream tool name, a caller or a token: a name a client makes up is counted as `unknown`. The `upstream` label is the
+name the operator gave an upstream in `-upstreams`, or `default`.
 
 ## Upstream
 

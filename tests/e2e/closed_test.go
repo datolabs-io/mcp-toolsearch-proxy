@@ -54,7 +54,7 @@ func TestAServerThatStopsListingLeavesTheCatalogServed(t *testing.T) {
 	if url == "" || all == "" || metrics == "" {
 		t.Skip("E2E_CLOSED_URL, E2E_CLOSED_ALL_URL and E2E_CLOSED_METRICS_URL are not set")
 	}
-	const failed = `mcp_toolsearch_catalog_builds_total{outcome="error"}`
+	const failed = `mcp_toolsearch_catalog_builds_total{outcome="error",upstream="default"}`
 	tok := token(t, "alice")
 	cs := connect(t, url, tok)
 
@@ -71,5 +71,9 @@ func TestAServerThatStopsListingLeavesTheCatalogServed(t *testing.T) {
 	require.Error(t, err, "failClosed: the gateway fails the listing of every server")
 	assert.Equal(t, first.Total, after.Total, "the catalog built before is still served")
 	assert.Contains(t, after.names(), "billing_get_invoice")
-	assert.GreaterOrEqual(t, metric(t, metrics, "mcp_toolsearch_catalog_stale_served_total"), float64(2))
+	assert.GreaterOrEqual(
+		t,
+		metric(t, metrics, `mcp_toolsearch_catalog_stale_served_total{upstream="default"}`),
+		float64(2),
+	)
 }

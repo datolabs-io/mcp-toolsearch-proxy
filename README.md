@@ -57,6 +57,10 @@ listed again in the background while the old one is still used, and it is looked
 inside the token, such as `sub`, would be easier to key on but can't be trusted without verifying the token, so the
 proxy doesn't use one.
 
+One proxy can serve several upstreams, each at its own path: `TOOLSEARCH_UPSTREAMS=home=URL,work=URL` serves
+`/mcp/home` and `/mcp/work`, with separate catalogs and one copy of the model. With `TOOLSEARCH_UPSTREAM` alone, it
+serves `/mcp` as it always has.
+
 Search combines two rankings. BM25 matches words in tool names, descriptions and parameters, with Lithuanian and
 English endings stemmed and diacritics ignored. A multilingual embedding model,
 [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M) (MIT), matches by meaning. The

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -146,35 +147,22 @@ func serveOn(ctx context.Context, cfg config, logger *slog.Logger, stdio mcp.Tra
 	}
 	upstreamOpts, storeOpts, opts := options(cfg, emb, logger)
 	var servers []*http.Server
-	var store *catalog.Store
-	builds := newBuildLog(logger, buildLogWindow, time.Now)
-	storeOpts.OnBuild = func(n int, _ time.Duration, err error) { builds.record(ctx, n, err) }
+	var m *metrics.Metrics
 	if cfg.metricsAddr != "" {
-		m := metrics.New(&metrics.Options{
-			Catalogs: func() int { return store.Len() }, MaxTools: func() int { return store.MaxTools() },
-			TTL: cfg.catalogTTL,
-		})
+		m = metrics.New(&metrics.Options{TTL: cfg.catalogTTL})
 		m.BuildInfo(buildVersion())
-		storeOpts.OnBuild = func(n int, took time.Duration, err error) {
-			builds.record(ctx, n, err)
-			m.Build(n, took, err)
-		}
-		storeOpts.OnServe, upstreamOpts.OnRequest = m.Serve, m.Upstream
-		opts.OnSearch, opts.OnRejected, opts.OnInFlight = m.Search, m.Rejected, m.InFlight
-		opts.OnMissedInstructions = m.MissedInstructions
-		opts.Middleware = append(opts.Middleware, m.Middleware())
+		opts.OnRejected, opts.OnInFlight = m.Rejected, m.InFlight
 		mux := http.NewServeMux()
 		mux.Handle("GET /metrics", m.Handler())
 		servers = append(servers, server.HTTPServer(cfg.metricsAddr, mux))
 	}
-	client := upstream.New(cfg.upstream, upstreamOpts)
-	store = catalog.NewStore(func(ctx context.Context, authorization string) (catalog.Listing, error) {
-		l, lerr := client.List(ctx, authorization)
-		return catalog.Listing{Tools: l.Tools, Instructions: l.Instructions}, lerr
-	}, storeOpts)
+	routes := make([]server.Route, 0, 1+len(cfg.upstreams))
+	for _, u := range cfg.routes() {
+		routes = append(routes, newRoute(ctx, u, *upstreamOpts, *storeOpts, logger, m))
+	}
 	if cfg.transport != transportStdio {
 		// The proxy's server comes last, after the metrics' when there is one.
-		servers = append(servers, server.HTTPServer(cfg.addr, server.ProxyHandler(opts, store, client)))
+		servers = append(servers, server.HTTPServer(cfg.addr, server.RoutesHandler(opts, routes)))
 	}
 
 	listeners, err := listen(ctx, servers)
@@ -184,8 +172,11 @@ func serveOn(ctx context.Context, cfg config, logger *slog.Logger, stdio mcp.Tra
 	}
 	errc := start(servers, listeners)
 	if cfg.transport == transportStdio {
+		// Stdio serves the default upstream alone (see upstreamsFlag).
+		r := routes[0]
+		opts.OnSearch, opts.OnMissedInstructions, opts.Middleware = r.OnSearch, r.OnMissedInstructions, r.Middleware
 		err = serveStdio(ctx, cfg, logger, listeners, errc, func(ctx context.Context) error {
-			return server.Serve(ctx, opts, store, client, stdio)
+			return server.Serve(ctx, opts, r.Store, r.Caller, stdio)
 		})
 	} else {
 		metricsAddr := ""
@@ -193,7 +184,12 @@ func serveOn(ctx context.Context, cfg config, logger *slog.Logger, stdio mcp.Tra
 			metricsAddr = listeners[0].Addr().String()
 		}
 		logger.InfoContext(ctx, "listening", "addr", listeners[len(listeners)-1].Addr().String(), "path", cfg.path,
-			"metrics", metricsAddr, "upstream", redact(cfg.upstream), "embedder", cfg.embedder)
+			"metrics", metricsAddr, "upstream", redact(cfg.upstream), "upstreams", len(cfg.upstreams),
+			"embedder", cfg.embedder)
+		for _, u := range cfg.upstreams {
+			logger.InfoContext(ctx, "serving upstream", "name", u.name, "path", routePath(cfg.path, u.name),
+				"upstream", redact(u.url))
+		}
 		select {
 		case err = <-errc:
 		case <-ctx.Done():
@@ -218,6 +214,74 @@ func serveOn(ctx context.Context, cfg config, logger *slog.Logger, stdio mcp.Tra
 		return exitFailure
 	}
 	return 0
+}
+
+// upstreamRoute is an upstream server the proxy serves, and where.
+type upstreamRoute struct {
+	name, url, host, path string
+}
+
+// routes returns the upstream servers cfg configures: the default first,
+// at cfg.path, when -upstream sets one, then the named ones below it.
+func (cfg *config) routes() []upstreamRoute {
+	var out []upstreamRoute
+	if cfg.upstream != "" {
+		out = append(
+			out,
+			upstreamRoute{name: defaultUpstream, url: cfg.upstream, host: cfg.upstreamHost, path: cfg.path},
+		)
+	}
+	for _, u := range cfg.upstreams {
+		host := u.host
+		if host == "" {
+			host = cfg.upstreamHost
+		}
+		out = append(out, upstreamRoute{name: u.name, url: u.url, host: host, path: routePath(cfg.path, u.name)})
+	}
+	return out
+}
+
+// routePath is where the upstream named name is served, below base.
+func routePath(base, name string) string {
+	return strings.TrimSuffix(base, "/") + "/" + name
+}
+
+// newRoute returns the route serving u: its own upstream client and
+// catalog store, which shares the embedder in storeOpts, its own log of
+// builds, and its own metrics when m is not nil.
+func newRoute(
+	ctx context.Context, u upstreamRoute, upstreamOpts upstream.Options, storeOpts catalog.StoreOptions,
+	logger *slog.Logger, m *metrics.Metrics,
+) server.Route {
+	if u.name != defaultUpstream {
+		// The default's log stays as it was before there were others.
+		logger = logger.With("upstream", u.name)
+	}
+	upstreamOpts.Host = u.host
+	storeOpts.Logger = logger
+	var store *catalog.Store
+	builds := newBuildLog(logger, buildLogWindow, time.Now)
+	storeOpts.OnBuild = func(n int, _ time.Duration, err error) { builds.record(ctx, n, err) }
+	r := server.Route{Path: u.path}
+	if m != nil {
+		rec := m.For(u.name, &metrics.Source{
+			Catalogs: func() int { return store.Len() }, MaxTools: func() int { return store.MaxTools() },
+		})
+		storeOpts.OnBuild = func(n int, took time.Duration, err error) {
+			builds.record(ctx, n, err)
+			rec.Build(n, took, err)
+		}
+		storeOpts.OnServe, upstreamOpts.OnRequest = rec.Serve, rec.Request
+		r.OnSearch, r.OnMissedInstructions = rec.Search, rec.MissedInstructions
+		r.Middleware = []mcp.Middleware{rec.Middleware()}
+	}
+	client := upstream.New(u.url, &upstreamOpts)
+	store = catalog.NewStore(func(ctx context.Context, authorization string) (catalog.Listing, error) {
+		l, err := client.List(ctx, authorization)
+		return catalog.Listing{Tools: l.Tools, Instructions: l.Instructions}, err
+	}, &storeOpts)
+	r.Store, r.Caller = store, client
+	return r
 }
 
 // serveStdio runs serveMCP, the proxy on standard input and output, until

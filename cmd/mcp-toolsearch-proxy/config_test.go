@@ -157,6 +157,36 @@ func TestConfigTransport(t *testing.T) {
 	assert.Equal(t, transportHTTP, cfg.transport, "the flag wins")
 }
 
+func TestConfigUpstreams(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := parseConfig([]string{"-model-dir", "/m", "-path", "/mcp/"}, envOf(map[string]string{
+		"TOOLSEARCH_UPSTREAMS":      " home=http://gw/mcp/all , work-2=https://gw/mcp/work ,",
+		"TOOLSEARCH_UPSTREAM_HOST":  "home.example.com",
+		"TOOLSEARCH_UPSTREAM_HOSTS": "work-2=work.example.com:443",
+	}), &bytes.Buffer{})
+
+	require.NoError(t, err)
+	assert.Empty(t, cfg.upstream)
+	assert.Equal(t, []upstreamRoute{
+		{name: "home", url: "http://gw/mcp/all", host: "home.example.com", path: "/mcp/home"},
+		{name: "work-2", url: "https://gw/mcp/work", host: "work.example.com:443", path: "/mcp/work-2"},
+	}, cfg.routes())
+}
+
+func TestConfigOneUpstreamIsServedAsBefore(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := parseConfig([]string{"-model-dir", "/m"}, envOf(map[string]string{
+		"TOOLSEARCH_UPSTREAM": "http://gw/mcp/all", "TOOLSEARCH_UPSTREAM_HOST": "mcp.example.com",
+	}), &bytes.Buffer{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []upstreamRoute{
+		{name: defaultUpstream, url: "http://gw/mcp/all", host: "mcp.example.com", path: "/mcp"},
+	}, cfg.routes())
+}
+
 func TestConfigRefusesBadSettings(t *testing.T) {
 	t.Parallel()
 	base := []string{"-upstream", "http://gw/mcp", "-model-dir", "/m"}
@@ -199,6 +229,20 @@ func TestConfigRefusesBadSettings(t *testing.T) {
 		append(base, "-transport", "sse"),
 		append(base, "extra"),
 		{"-upstream", "http://gw/mcp"},
+		{"-upstreams", "", "-model-dir", "/m"},
+		append(base, "-upstreams", "work"),
+		append(base, "-upstreams", "Work=http://gw/w"),
+		append(base, "-upstreams", "-w=http://gw/w"),
+		append(base, "-upstreams", "a/b=http://gw/w"),
+		append(base, "-upstreams", "default=http://gw/w"),
+		append(base, "-upstreams", "w=http://gw/a,w=http://gw/b"),
+		append(base, "-upstreams", "w=gw:8080"),
+		append(base, "-upstreams", "w=http://gw/w", "-upstream-hosts", "x=x.example.com"),
+		append(base, "-upstreams", "w=http://gw/w", "-upstream-hosts", "w"),
+		append(base, "-upstreams", "w=http://gw/w", "-upstream-hosts", "w=a b"),
+		append(base, "-upstreams", "w=http://gw/w", "-upstream-hosts", "w=a.example.com,w=b.example.com"),
+		append(base, "-upstreams", "w=http://gw/w", "-transport", "stdio"),
+		{"-upstreams", "w=http://gw/w", "-transport", "stdio", "-model-dir", "/m"},
 	} {
 		var out bytes.Buffer
 		_, err := parseConfig(args, envOf(nil), &out)

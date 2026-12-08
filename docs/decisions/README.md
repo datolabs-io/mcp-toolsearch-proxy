@@ -14,3 +14,4 @@ rather than rewrite an accepted one.
 | [7](0007-standalone-proxy.md) | A standalone proxy, not a gateway plugin |
 | [8](0008-several-queries-in-one-search.md) | Several queries in one search |
 | [9](0009-stdio-sends-no-token.md) | Over stdio, upstream requests carry no token |
+| [10](0010-several-upstreams-in-one-process.md) | Several upstreams in one process, each at its own path |

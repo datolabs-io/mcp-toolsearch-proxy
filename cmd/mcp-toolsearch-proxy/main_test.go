@@ -148,8 +148,12 @@ func TestServe(t *testing.T) {
 		assert.Equal(t, "gateway.example.com", host)
 	}
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Contains(t, string(body), `mcp_toolsearch_upstream_requests_total{op="list",outcome="ok"} 1`,
-		"the listing is counted")
+	assert.Contains(
+		t,
+		string(body),
+		`mcp_toolsearch_upstream_requests_total{op="list",outcome="ok",upstream="default"} 1`,
+		"the listing is counted",
+	)
 	select {
 	case code := <-done:
 		assert.Zero(t, code)
@@ -251,7 +255,7 @@ func TestOptionsCarryEverySetting(t *testing.T) {
 	// The settings options does not take are used by serve and run
 	// themselves. A new setting must be added to one list or the other.
 	elsewhere := []string{
-		"command", "transport", "addr", "metricsAddr", "upstream", "embedder", "modelDir", "logLevel",
+		"command", "transport", "addr", "metricsAddr", "upstream", "upstreams", "embedder", "modelDir", "logLevel",
 		"logFormat",
 	}
 	passed := []string{
@@ -347,6 +351,124 @@ func TestServeStdio(t *testing.T) {
 	select {
 	case code := <-done:
 		assert.Zero(t, code, "%s", log)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+// get returns the status and body of a GET to url.
+func get(t *testing.T, hc *http.Client, url string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	require.NoError(t, err)
+	resp, err := hc.Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(body)
+}
+
+// search connects to endpoint and searches once, failing the test on any
+// error.
+func search(t *testing.T, hc *http.Client, endpoint string) {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil)
+	cs, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
+		Endpoint: endpoint, DisableStandaloneSSE: true, HTTPClient: hc,
+	}, nil)
+	require.NoError(t, err)
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: server.ToolSearch, Arguments: map[string]any{"query": "weather"},
+	})
+	require.NoError(t, err)
+	assert.False(t, res.IsError, "%v", res.Content)
+}
+
+// Each named upstream is served at a path of its own, with its own Host
+// header and metrics; with no default, the base path is not served.
+func TestServeSeveralUpstreams(t *testing.T) {
+	t.Parallel()
+	home, work := &hostRecorder{}, &hostRecorder{}
+	homeGW, workGW := httptest.NewServer(home.handler()), httptest.NewServer(work.handler())
+	t.Cleanup(homeGW.Close)
+	t.Cleanup(workGW.Close)
+	cfg, err := parseConfig([]string{
+		"-addr", "127.0.0.1:0", "-metrics-addr", "127.0.0.1:0",
+		"-upstreams", "home=" + homeGW.URL + "/mcp,work=" + workGW.URL + "/mcp",
+		"-upstream-host", "home.example.com", "-upstream-hosts", "work=work.example.com",
+		"-embedder", "none", "-log-format", "json", "-model-dir", "/m",
+	}, envOf(nil), io.Discard)
+	require.NoError(t, err)
+	log := &lockedBuffer{}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan int, 1)
+	go func() { done <- serve(ctx, cfg, newLogger(log, slog.LevelInfo, logJSON)) }()
+	addr, metricsAddr := listening(t, log)
+	hc := &http.Client{Transport: &http.Transport{}}
+
+	search(t, hc, "http://"+addr+"/mcp/home")
+	search(t, hc, "http://"+addr+"/mcp/work")
+	search(t, hc, "http://"+addr+"/mcp/work")
+	bare, note := get(t, hc, "http://"+addr+"/mcp")
+	unknown, _ := get(t, hc, "http://"+addr+"/mcp/other")
+	_, metrics := get(t, hc, "http://"+metricsAddr+"/metrics")
+	cancel()
+
+	require.NotEmpty(t, home.seen())
+	for _, host := range home.seen() {
+		assert.Equal(t, "home.example.com", host, "-upstream-host by default")
+	}
+	require.NotEmpty(t, work.seen())
+	for _, host := range work.seen() {
+		assert.Equal(t, "work.example.com", host, "-upstream-hosts for its upstream")
+	}
+	assert.Equal(t, http.StatusNotFound, bare)
+	assert.Contains(t, note, "no upstream is served at this path")
+	assert.NotContains(t, note, "home", "routes are not listed")
+	assert.Equal(t, http.StatusNotFound, unknown)
+	assert.Contains(t, metrics, `mcp_toolsearch_searches_total{mode="lexical",upstream="home"} 1`)
+	assert.Contains(t, metrics, `mcp_toolsearch_searches_total{mode="lexical",upstream="work"} 2`)
+	assert.Contains(t, metrics, `mcp_toolsearch_catalogs{upstream="home"} 1`, "a catalog per upstream")
+	assert.Contains(t, metrics, `mcp_toolsearch_catalogs{upstream="work"} 1`)
+	assert.NotContains(t, metrics, `upstream="default"`)
+	select {
+	case code := <-done:
+		assert.Zero(t, code)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+// A default upstream keeps the base path beside the named ones.
+func TestServeDefaultBesideNamedUpstreams(t *testing.T) {
+	t.Parallel()
+	def, work := &hostRecorder{}, &hostRecorder{}
+	defGW, workGW := httptest.NewServer(def.handler()), httptest.NewServer(work.handler())
+	t.Cleanup(defGW.Close)
+	t.Cleanup(workGW.Close)
+	cfg, err := parseConfig([]string{
+		"-addr", "127.0.0.1:0", "-upstream", defGW.URL + "/mcp", "-upstreams", "work=" + workGW.URL + "/mcp",
+		"-embedder", "none", "-log-format", "json", "-model-dir", "/m",
+	}, envOf(nil), io.Discard)
+	require.NoError(t, err)
+	log := &lockedBuffer{}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan int, 1)
+	go func() { done <- serve(ctx, cfg, newLogger(log, slog.LevelInfo, logJSON)) }()
+	addr, _ := listening(t, log)
+	hc := &http.Client{Transport: &http.Transport{}}
+
+	search(t, hc, "http://"+addr+"/mcp")
+	assert.NotEmpty(t, def.seen())
+	assert.Empty(t, work.seen())
+	search(t, hc, "http://"+addr+"/mcp/work")
+	assert.NotEmpty(t, work.seen())
+	cancel()
+	select {
+	case code := <-done:
+		assert.Zero(t, code)
 	case <-time.After(10 * time.Second):
 		t.Fatal("serve did not stop")
 	}

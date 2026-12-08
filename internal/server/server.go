@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -257,7 +258,8 @@ func newServer(o Options, store *catalog.Store, caller Caller, upstream string) 
 // loopback from Host names not listed, are refused (see opts.AllowedOrigins
 // and opts.AllowedHosts).
 func Handler(srv *mcp.Server, opts *Options) http.Handler {
-	return handler(func(*http.Request) *mcp.Server { return srv }, nil, opts)
+	o := opts.withDefaults()
+	return handler(o, []endpoint{{path: o.Path, getServer: func(*http.Request) *mcp.Server { return srv }}})
 }
 
 // ProxyHandler serves the proxy as Handler does, answering each caller's
@@ -267,8 +269,47 @@ func Handler(srv *mcp.Server, opts *Options) http.Handler {
 // when that fails, as without a token or while the upstream is down, the
 // handshake carries the proxy's own instructions alone.
 func ProxyHandler(opts *Options, store *catalog.Store, caller Caller) http.Handler {
-	p := &perCaller{o: opts.withDefaults(), store: store, caller: caller, servers: map[string]*mcp.Server{}}
-	return handler(p.server, p.resolve, opts)
+	o := opts.withDefaults()
+	return RoutesHandler(opts, []Route{{Path: o.Path, Store: store, Caller: caller}})
+}
+
+// Route is an upstream server the proxy serves at a path of its own, with
+// its own catalogs and caller. Its hooks, when set, take the place of the
+// Options' for what is done for it, and its Middleware comes after the
+// Options'.
+type Route struct {
+	// Path is where the route's MCP endpoint is served.
+	Path   string
+	Store  *catalog.Store
+	Caller Caller
+	// OnSearch and OnMissedInstructions are as in Options.
+	OnSearch             func(mode string)
+	OnMissedInstructions func()
+	Middleware           []mcp.Middleware
+}
+
+// RoutesHandler serves each of routes at its path as ProxyHandler serves
+// one, behind one guard and one limit on the requests served at once, and
+// a liveness probe at HealthPath. When no route is served at opts.Path, a
+// request there is answered 404 with a note naming no route: routes are
+// not listed to anyone who asks.
+func RoutesHandler(opts *Options, routes []Route) http.Handler {
+	o := opts.withDefaults()
+	endpoints := make([]endpoint, 0, len(routes))
+	for _, r := range routes {
+		ro := o
+		ro.Path = r.Path
+		if r.OnSearch != nil {
+			ro.OnSearch = r.OnSearch
+		}
+		if r.OnMissedInstructions != nil {
+			ro.OnMissedInstructions = r.OnMissedInstructions
+		}
+		ro.Middleware = append(slices.Clone(o.Middleware), r.Middleware...)
+		p := &perCaller{o: ro, store: r.Store, caller: r.Caller, servers: map[string]*mcp.Server{}}
+		endpoints = append(endpoints, endpoint{path: r.Path, getServer: p.server, wrap: p.resolve})
+	}
+	return handler(o, endpoints)
 }
 
 // Serve runs the proxy on t, a transport without HTTP such as
@@ -480,35 +521,55 @@ func capInstructions(s string, limit int) string {
 	return string([]rune(s)[:limit]) + cutNote
 }
 
-// handler serves the MCP endpoint with a server from getServer, through
-// wrap when it is set, behind the guard and the limit on requests.
+// endpoint is an MCP endpoint handler serves: at path, with a server from
+// getServer, through wrap when it is set.
+type endpoint struct {
+	path      string
+	getServer func(*http.Request) *mcp.Server
+	wrap      func(http.Handler) http.Handler
+}
+
+// noRoute answers a request at the MCP path when no upstream is served
+// there, only at paths below it.
+const noRoute = "no upstream is served at this path: use the path of a named upstream below it\n"
+
+// handler serves each endpoint behind the guard and one limit on requests
+// shared by all of them.
 //
 // Responses are streams of server-sent events rather than single JSON
 // bodies, so that a tool waiting long on the upstream can send the headers
 // at once and comments until its result (see startKeepAlive): a proxy in
 // front that times out waiting for headers, or for bytes, would otherwise
 // give up on a call the upstream is still serving.
-func handler(
-	getServer func(*http.Request) *mcp.Server,
-	wrap func(http.Handler) http.Handler,
-	opts *Options,
-) http.Handler {
-	o := opts.withDefaults()
-	mux := http.NewServeMux()
-	var mcpHandler http.Handler = mcp.NewStreamableHTTPHandler(
-		getServer,
-		&mcp.StreamableHTTPOptions{
-			Stateless:           true,
-			JSONResponse:        false,
-			Logger:              o.transportLogger(),
-			MaxRequestBodyBytes: MaxRequestBytes,
-		},
-	)
-	if wrap != nil {
-		mcpHandler = wrap(mcpHandler)
+func handler(o Options, endpoints []endpoint) http.Handler {
+	inner := http.NewServeMux()
+	for _, e := range endpoints {
+		var h http.Handler = mcp.NewStreamableHTTPHandler(
+			e.getServer,
+			&mcp.StreamableHTTPOptions{
+				Stateless:           true,
+				JSONResponse:        false,
+				Logger:              o.transportLogger(),
+				MaxRequestBodyBytes: MaxRequestBytes,
+			},
+		)
+		if e.wrap != nil {
+			h = e.wrap(h)
+		}
+		inner.Handle(e.path, keepAlive(o.KeepAlive, h))
 	}
-	mcpHandler = keepAlive(o.KeepAlive, mcpHandler)
-	mux.Handle(o.Path, limit(o.MaxInFlight, o.MaxInFlightBytes, mcpHandler, o.OnRejected, o.OnInFlight))
+	limited := limit(o.MaxInFlight, o.MaxInFlightBytes, inner, o.OnRejected, o.OnInFlight)
+	mux := http.NewServeMux()
+	served := false
+	for _, e := range endpoints {
+		mux.Handle(e.path, limited)
+		served = served || e.path == o.Path
+	}
+	if !served {
+		mux.HandleFunc(o.Path, func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, noRoute, http.StatusNotFound)
+		})
+	}
 	mux.HandleFunc("GET "+HealthPath, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok\n"))
