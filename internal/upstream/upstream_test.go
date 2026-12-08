@@ -495,6 +495,20 @@ func TestCallHandshakeIsRetriedOnlyOnce(t *testing.T) {
 	assert.Zero(t, f.count("tools/call"))
 }
 
+func TestCallHandshakeRetryEndsWithTheCaller(t *testing.T) {
+	t.Parallel()
+	f := &flaky{fails: map[string]failure{"notifications/initialized": {status: http.StatusInternalServerError, n: -1}}}
+	ts := flakyServer(t, f)
+	c := upstream.New(ts.URL, &upstream.Options{ProtocolVersion: "2025-11-25", CallTimeout: 100 * time.Millisecond})
+
+	_, err := c.CallTool(t.Context(), "", "echo", nil)
+
+	e := callError(t, err)
+	assert.Equal(t, upstream.ClassTimeout, e.Class, "the deadline cut the pause before the second try")
+	assert.False(t, e.Sent)
+	assert.Equal(t, 1, f.count("notifications/initialized"))
+}
+
 func TestCallHandshakeRefusingTheCallerIsNotRetried(t *testing.T) {
 	t.Parallel()
 	f := &flaky{fails: map[string]failure{"initialize": {status: http.StatusUnauthorized, n: -1}}}

@@ -115,7 +115,8 @@ for the whole batch: a call still waiting for its turn when the time is up is no
 call's content after a line with its number, tool and whether it failed, and is an error only when every call failed;
 structured content, when any call has some, is `{"results": [...]}` in order, since MCP wants an object there; a call
 without any is there as `{"error": ...}` when it failed and `{"text": ...}` when not, never a bare `null`, since a
-client may read the structured content alone. Results
+client may read the structured content alone; a text larger than the bytes the batch has left points to the text
+content instead. Results
 past `-max-response-bytes` for the whole batch are dropped as they arrive, with a note in their place. It is a tool of
 its own rather than another form of `call_read_tool`'s input, so that each input schema stays a plain object, and
 writes have no batch tool, so that each keeps its own approval in the client.

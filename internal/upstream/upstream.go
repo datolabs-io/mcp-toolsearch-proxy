@@ -266,7 +266,7 @@ func (c *Client) connectForCall(
 	}
 	select {
 	case <-ctx.Done():
-		return t, nil, err
+		return t, nil, fmt.Errorf("%w (%w)", err, ctx.Err())
 	case <-time.After(retryDelay):
 	}
 	t = c.transport(authorization)

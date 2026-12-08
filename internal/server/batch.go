@@ -27,7 +27,7 @@ const MaxBatchCallsLimit = 50
 const keyCalls = "calls"
 
 // entryOverhead bounds what a batch adds to the result of each call: its
-// label, or a note in its place.
+// label, or a note in its place, which structured content may hold again.
 const entryOverhead = 512
 
 // batchParallel is how many calls of a batch run upstream at once.
@@ -98,15 +98,16 @@ func (t *tools) callReads(ctx context.Context, req *mcp.CallToolRequest) (*mcp.C
 		})
 	}
 	wg.Wait()
-	return t.batchResult(ctx, calls, results, outcomes), nil
+	return t.batchResult(ctx, calls, results, outcomes, budget.Load()), nil
 }
 
 // batchResult joins the results of calls into one: each call's content
 // after a line naming it and whether it failed, and the structured content
 // of all of them, in order, when any has some: a call without any is there
-// as its text, under error when it failed.
+// as its text, under error when it failed, while room, the bytes left of
+// the batch's, holds it.
 func (t *tools) batchResult(
-	ctx context.Context, calls []callInput, results []*mcp.CallToolResult, outcomes []string,
+	ctx context.Context, calls []callInput, results []*mcp.CallToolResult, outcomes []string, room int64,
 ) *mcp.CallToolResult {
 	out := &mcp.CallToolResult{IsError: true}
 	var structured []any
@@ -131,7 +132,8 @@ func (t *tools) batchResult(
 	}
 	// A client may read the structured content alone, so a call without
 	// any gets its text there rather than a bare null: an error as
-	// {"error": ...}, a result as {"text": ...}.
+	// {"error": ...}, a result as {"text": ...}. A text larger than what is
+	// left of the batch's bytes gets a pointer to the text content instead.
 	for i, s := range structured {
 		if s != nil {
 			continue
@@ -140,7 +142,13 @@ func (t *tools) batchResult(
 		if results[i].IsError {
 			key = "error"
 		}
-		structured[i] = map[string]any{key: textOf(results[i])}
+		value := textOf(results[i])
+		if int64(len(value)) > room {
+			value = fmt.Sprintf("too large to repeat here: see [%d/%d] in the text content", i+1, len(results))
+		} else {
+			room -= int64(len(value))
+		}
+		structured[i] = map[string]any{key: value}
 	}
 	if anyStructured {
 		// Structured content is an object, so the list goes in one.
