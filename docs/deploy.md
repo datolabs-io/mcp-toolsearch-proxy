@@ -14,6 +14,8 @@ The package installs the binary, a hardened systemd unit, the `mcp-toolsearch-pr
 `/etc/mcp-toolsearch-proxy/env`. It does not start the service. Then:
 
 1. Set `TOOLSEARCH_UPSTREAM` in `/etc/mcp-toolsearch-proxy/env`, and `MCP_ADDR` if it should listen beyond loopback.
+   To serve several upstreams from one process, set `TOOLSEARCH_UPSTREAMS` to `name=URL` pairs instead, or as well;
+   each is served at `/mcp/name` (see [configuration.md](configuration.md)).
 2. Download the model as the service user, into the service's state directory:
 
    ```bash
@@ -28,7 +30,7 @@ The package installs the binary, a hardened systemd unit, the `mcp-toolsearch-pr
 
 The service uses about 250 MB with the model loaded. The unit caps it at 512 MB and sets `GOMEMLIMIT=450MiB`, so the
 Go runtime collects garbage harder before it nears the cap. What grows beyond that is bounded by settings: the catalogs
-kept (`TOOLSEARCH_MAX_CATALOGS`, several MB each), the request bodies served at once (`MCP_MAX_IN_FLIGHT_BYTES`; a call
+kept (`TOOLSEARCH_MAX_CATALOGS` for each upstream, several MB each), the request bodies served at once (`MCP_MAX_IN_FLIGHT_BYTES`; a call
 holds about ten times its body while it runs) and what one call or listing takes from the upstream
 (`TOOLSEARCH_MAX_RESPONSE_BYTES`, held about three times over, per call in flight). If you raise them, raise
 `MemoryMax=` with a drop-in, and `GOMEMLIMIT` in the environment file with it.

@@ -69,6 +69,18 @@ and the proxy:
 TOOLSEARCH_UPSTREAM=http://gateway.internal:3000/mcp/all mcp-toolsearch-proxy
 ```
 
+One proxy can serve several such routes, each at its own path below `/mcp` (ADR 10). With a gateway route for each
+team, and each behind its own public name:
+
+```bash
+TOOLSEARCH_UPSTREAMS=home=http://gateway.internal:3000/mcp/all,work=http://gateway.internal:3000/mcp/work-all \
+TOOLSEARCH_UPSTREAM_HOST=mcp.example.com \
+TOOLSEARCH_UPSTREAM_HOSTS=work=mcp.work.example.com \
+  mcp-toolsearch-proxy
+```
+
+serves `/mcp/home` and `/mcp/work`; the gateway's routes to the proxy then target those paths.
+
 ## Common mistakes
 
 agentgateway forwards the Host of each request to the MCP servers behind it, and servers that check Host (against DNS

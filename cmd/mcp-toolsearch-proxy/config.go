@@ -64,13 +64,16 @@ const (
 )
 
 type config struct {
-	command      string
-	transport    string
-	addr         string
-	path         string
-	metricsAddr  string
-	maxInFlight  int
-	upstream     string
+	command     string
+	transport   string
+	addr        string
+	path        string
+	metricsAddr string
+	maxInFlight int
+	upstream    string
+	// upstreams are the named upstream servers, each served at path/name,
+	// besides upstream, the default, served at path when it is set.
+	upstreams    []namedUpstream
 	upstreamHost string
 	// upstreamProtocol is the MCP version spoken upstream; empty for the
 	// newest the SDK supports.
@@ -162,7 +165,7 @@ func parseConfigWith(
 	searchSchemas = env("TOOLSEARCH_SEARCH_SCHEMAS", strconv.Itoa(defaultSearchSchemas))
 	fs.StringVar(&searchSchemas, "search-schemas", searchSchemas,
 		"how many of the best search matches come with their input schemas; 0 for none (TOOLSEARCH_SEARCH_SCHEMAS)")
-	batch, transport := batchFlag(fs, env), transportFlag(fs, env)
+	batch, transport, named := batchFlag(fs, env), transportFlag(fs, env), upstreamsFlag(fs, env)
 	callTimeout = env("TOOLSEARCH_CALL_TIMEOUT", upstream.DefaultCallTimeout.String())
 	fs.StringVar(&callTimeout, "call-timeout", callTimeout,
 		"how long a call to an upstream tool may take (TOOLSEARCH_CALL_TIMEOUT)")
@@ -194,6 +197,7 @@ func parseConfigWith(
 		func() error { return cfg.settleCounts(maxInstructions, searchSchemas, listRetries) },
 		func() error { return batch(&cfg) },
 		func() error { return transport(&cfg) },
+		func() error { return named(&cfg) },
 		func() error { return timings(&cfg) },
 		func() error { return allowed(&cfg) },
 		func() error { return writes(&cfg) },
@@ -227,10 +231,7 @@ func (c *config) settle(inFlight, ttl, maxCatalogs, callTimeout string) error {
 	if c.command == cmdFetchModel {
 		return nil
 	}
-	if c.upstream == "" {
-		return errors.New("-upstream is required: the URL of the MCP server whose tools are searched")
-	}
-	if u, err := url.Parse(c.upstream); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if c.upstream != "" && !httpURL(c.upstream) {
 		return fmt.Errorf("-upstream: %q is not an http or https URL", c.upstream)
 	}
 	if c.upstreamHost != "" {
@@ -264,6 +265,132 @@ func (c *config) settle(inFlight, ttl, maxCatalogs, callTimeout string) error {
 		return fmt.Errorf("-call-timeout: %q is not a positive duration", callTimeout)
 	}
 	return nil
+}
+
+// namedUpstream is an upstream server served at a path of its own.
+type namedUpstream struct {
+	name, url string
+	// host is the Host header for its requests; empty for -upstream-host.
+	host string
+}
+
+// defaultUpstream is the name metrics and logs give the upstream -upstream
+// sets; no named upstream may take it.
+const defaultUpstream = "default"
+
+// upstreamsFlag adds the flag of the named upstream servers to fs, and
+// returns the function that checks it and sets it in a config once fs is
+// parsed and the transport settled.
+func upstreamsFlag(fs *flag.FlagSet, env func(name, fallback string) string) func(*config) error {
+	upstreams, hosts := env("TOOLSEARCH_UPSTREAMS", ""), env("TOOLSEARCH_UPSTREAM_HOSTS", "")
+	fs.StringVar(&upstreams, "upstreams", upstreams,
+		"comma-separated name=URL pairs of further upstream servers, such as "+
+			"work=https://gateway.example.com/mcp/work, each served at -path/name with its own catalogs; -upstream, "+
+			"when set, is still served at -path, and otherwise a request there is answered 404. Names are lower-case "+
+			"letters, digits, - and _; every setting but -upstream-hosts applies to each upstream (TOOLSEARCH_UPSTREAMS)")
+	fs.StringVar(&hosts, "upstream-hosts", hosts,
+		"comma-separated name=host pairs, such as work=mcp.example.com, setting the Host header of a named "+
+			"upstream's requests in place of -upstream-host (TOOLSEARCH_UPSTREAM_HOSTS)")
+	return func(c *config) error {
+		if c.command == cmdFetchModel {
+			return nil
+		}
+		var err error
+		if c.upstreams, err = parseUpstreams(upstreams); err != nil {
+			return fmt.Errorf("-upstreams: %w", err)
+		}
+		if err = setHosts(c.upstreams, hosts); err != nil {
+			return fmt.Errorf("-upstream-hosts: %w", err)
+		}
+		switch {
+		case c.upstream == "" && len(c.upstreams) == 0:
+			return errors.New("-upstream or -upstreams is required: the URL of the MCP server whose tools are searched")
+		case c.transport == transportStdio && len(c.upstreams) > 0:
+			return errors.New("-upstreams: stdio serves one upstream, -upstream, alone")
+		case c.transport == transportStdio && c.upstream == "":
+			return errors.New("-upstream is required with -transport stdio")
+		}
+		return nil
+	}
+}
+
+// maxUpstreamName bounds the length of an upstream's name.
+const maxUpstreamName = 63
+
+// parseUpstreams reads comma-separated name=URL pairs, leaving out blanks.
+func parseUpstreams(s string) ([]namedUpstream, error) {
+	var out []namedUpstream
+	seen := map[string]bool{}
+	for entry := range strings.SplitSeq(s, ",") {
+		if entry = strings.TrimSpace(entry); entry == "" {
+			continue
+		}
+		name, raw, ok := strings.Cut(entry, "=")
+		name, raw = strings.TrimSpace(name), strings.TrimSpace(raw)
+		switch {
+		case !ok:
+			return nil, fmt.Errorf("%q is not name=URL", entry)
+		case !validUpstreamName(name):
+			return nil, fmt.Errorf("%q is not a name of lower-case letters, digits, - and _, up to %d long",
+				name, maxUpstreamName)
+		case name == defaultUpstream:
+			return nil, fmt.Errorf("%q is the name of -upstream: choose another", name)
+		case seen[name]:
+			return nil, fmt.Errorf("%q is named twice", name)
+		case !httpURL(raw):
+			return nil, fmt.Errorf("%s: %q is not an http or https URL", name, raw)
+		}
+		seen[name] = true
+		out = append(out, namedUpstream{name: name, url: raw})
+	}
+	return out, nil
+}
+
+// setHosts sets the Host headers of upstreams from s, comma-separated
+// name=host pairs, each naming one of them.
+func setHosts(upstreams []namedUpstream, s string) error {
+	for entry := range strings.SplitSeq(s, ",") {
+		if entry = strings.TrimSpace(entry); entry == "" {
+			continue
+		}
+		name, host, ok := strings.Cut(entry, "=")
+		name, host = strings.TrimSpace(name), strings.TrimSpace(host)
+		if !ok {
+			return fmt.Errorf("%q is not name=host", entry)
+		}
+		i := slices.IndexFunc(upstreams, func(u namedUpstream) bool { return u.name == name })
+		switch {
+		case i < 0:
+			return fmt.Errorf("%q names no upstream of -upstreams", name)
+		case upstreams[i].host != "":
+			return fmt.Errorf("%q is named twice", name)
+		}
+		if err := server.ValidateHost(host); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		upstreams[i].host = host
+	}
+	return nil
+}
+
+// validUpstreamName reports whether name may name an upstream: it becomes
+// a path segment and a metric label value.
+func validUpstreamName(name string) bool {
+	if name == "" || len(name) > maxUpstreamName || name[0] == '-' || name[0] == '_' {
+		return false
+	}
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// httpURL reports whether raw is an http or https URL with a host.
+func httpURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // transportFlag adds the flag of the transport MCP is served over to fs,

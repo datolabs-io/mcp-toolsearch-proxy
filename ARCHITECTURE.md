@@ -1,7 +1,7 @@
 # mcp-toolsearch-proxy architecture
 
 `mcp-toolsearch-proxy` is an MCP server with six tools, `search_tools`, `describe_tool`, `call_read_tool`,
-`call_read_tools`, `call_write_tool` and `call_destructive_tool`, in front of one upstream MCP server with many. It
+`call_read_tools`, `call_write_tool` and `call_destructive_tool`, in front of an upstream MCP server with many. It
 is a client of that upstream on behalf of each caller, with the caller's own token (ADR 4), and keeps nothing on disk
 but the model it searches with.
 
@@ -25,6 +25,11 @@ takes up to `-catalog-max-age`: an expired catalog is still served for the reque
 listing fails. Tools the operator names in `-write-tools` count as destructive, and not idempotent, whatever the
 upstream marks them: the setting only moves tools towards `call_destructive_tool`, and gives the proxy no say over what
 a caller may call.
+
+One process can serve several upstreams (ADR 10). `-upstream` is served at `-path`, and each of `-upstreams` at
+`-path/name`, with its own upstream client, Host header and catalog store; the model, the guard and the limit on
+requests in flight are shared. `RoutesHandler` mounts them; `ProxyHandler` is the one-route case. Everything below
+describes one upstream and holds for each.
 
 ## Layout
 

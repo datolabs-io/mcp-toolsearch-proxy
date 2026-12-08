@@ -9,6 +9,11 @@ TOOLSEARCH_UPSTREAM=
 # Host header for upstream requests, when the upstream is reached at an
 # internal address but its servers accept only the public name.
 # TOOLSEARCH_UPSTREAM_HOST=mcp.example.com
+# Further upstreams, each served at /mcp/<name> with catalogs of its own,
+# and the Host header of each where it differs from the one above. With
+# these alone, TOOLSEARCH_UPSTREAM may stay empty and /mcp answers 404.
+# TOOLSEARCH_UPSTREAMS=work=http://gateway.internal:8080/mcp/work
+# TOOLSEARCH_UPSTREAM_HOSTS=work=mcp.work.example.com
 # MCP version spoken upstream: latest, or a version such as 2025-11-25 when
 # the upstream fails the newest handshake.
 # TOOLSEARCH_UPSTREAM_PROTOCOL=latest

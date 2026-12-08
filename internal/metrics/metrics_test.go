@@ -37,49 +37,72 @@ func scrape(t *testing.T, m *metrics.Metrics) string {
 
 func TestBuildsAndSearches(t *testing.T) {
 	t.Parallel()
-	m := metrics.New(&metrics.Options{Catalogs: func() int { return 2 }, MaxTools: func() int { return 41 }})
+	m := metrics.New(nil)
 	m.BuildInfo("1.2.3")
+	u := m.For("default", &metrics.Source{Catalogs: func() int { return 2 }, MaxTools: func() int { return 41 }})
 
-	m.Build(40, 2*time.Second, nil)
-	m.Build(41, time.Second, errors.New("embed failed"))
-	m.Build(0, 15*time.Second, errors.New("unauthorized"))
-	m.Search("hybrid")
+	u.Build(40, 2*time.Second, nil)
+	u.Build(41, time.Second, errors.New("embed failed"))
+	u.Build(0, 15*time.Second, errors.New("unauthorized"))
+	u.Search("hybrid")
 
 	out := scrape(t, m)
-	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="ok"} 1`)
-	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="lexical_only"} 1`)
-	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error"} 1`)
-	assert.Contains(t, out, "mcp_toolsearch_catalog_build_duration_seconds_count 3")
-	assert.Contains(t, out, `mcp_toolsearch_catalog_build_duration_seconds_bucket{le="10"} 2`)
-	assert.Contains(t, out, "mcp_toolsearch_catalog_tools 41", "the store's largest, not the last build's")
-	assert.Contains(t, out, "mcp_toolsearch_catalogs 2")
-	assert.Contains(t, out, `mcp_toolsearch_searches_total{mode="hybrid"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="ok",upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="lexical_only",upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error",upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_build_duration_seconds_count{upstream="default"} 3`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_build_duration_seconds_bucket{upstream="default",le="10"} 2`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_tools{upstream="default"} 41`,
+		"the store's largest, not the last build's")
+	assert.Contains(t, out, `mcp_toolsearch_catalogs{upstream="default"} 2`)
+	assert.Contains(t, out, `mcp_toolsearch_searches_total{mode="hybrid",upstream="default"} 1`)
 	assert.Contains(t, out, `mcp_toolsearch_build_info{version="1.2.3"} 1`)
+}
+
+func TestUpstreamsApart(t *testing.T) {
+	t.Parallel()
+	m := metrics.New(nil)
+	home := m.For("home", &metrics.Source{MaxTools: func() int { return 7 }})
+	work := m.For("work", &metrics.Source{MaxTools: func() int { return 3 }})
+
+	home.Build(7, time.Second, nil)
+	work.Build(0, time.Second, errors.New("down"))
+	work.Request(upstream.OpList, upstream.ClassRefused, time.Second)
+
+	out := scrape(t, m)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="ok",upstream="home"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error",upstream="home"} 0`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error",upstream="work"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_tools{upstream="home"} 7`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_tools{upstream="work"} 3`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="refused",upstream="work"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="refused",upstream="home"} 0`)
 }
 
 func TestUpstreamAndLimits(t *testing.T) {
 	t.Parallel()
 	m := metrics.New(nil)
+	u := m.For("default", nil)
 
-	m.Upstream(upstream.OpList, upstream.OutcomeOK, time.Second)
-	m.Upstream(upstream.OpCall, upstream.ClassTimeout, 2*time.Minute)
+	u.Request(upstream.OpList, upstream.OutcomeOK, time.Second)
+	u.Request(upstream.OpCall, upstream.ClassTimeout, 2*time.Minute)
 	m.Rejected()
 	m.InFlight(1)
 	m.InFlight(1)
 	m.InFlight(-1)
-	m.MissedInstructions()
+	u.MissedInstructions()
 
 	out := scrape(t, m)
-	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="ok"} 1`)
-	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="call",outcome="timeout"} 1`)
-	assert.Contains(t, out, `mcp_toolsearch_upstream_request_duration_seconds_count{op="call"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="ok",upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="call",outcome="timeout",upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_request_duration_seconds_count{op="call",upstream="default"} 1`)
 	assert.Contains(t, out, "mcp_toolsearch_requests_rejected_total 1")
 	assert.Contains(t, out, "mcp_toolsearch_in_flight 1")
-	assert.Contains(t, out, "mcp_toolsearch_handshakes_without_instructions_total 1")
-	assert.Contains(t, out, "mcp_toolsearch_catalog_tools 0")
-	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="refused"} 0`,
+	assert.Contains(t, out, `mcp_toolsearch_handshakes_without_instructions_total{upstream="default"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_tools{upstream="default"} 0`)
+	assert.Contains(t, out, `mcp_toolsearch_upstream_requests_total{op="list",outcome="refused",upstream="default"} 0`,
 		"every outcome starts at zero, so the first of a kind shows in rate")
-	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error"} 0`)
+	assert.Contains(t, out, `mcp_toolsearch_catalog_builds_total{outcome="error",upstream="default"} 0`)
 }
 
 // clock is a test clock that moves only when told to.
@@ -104,25 +127,27 @@ func TestServedCatalogs(t *testing.T) {
 	t.Parallel()
 	clk := &clock{now: time.Unix(1_000_000, 0)}
 	m := metrics.New(&metrics.Options{TTL: 10 * time.Minute, Now: clk.Now})
+	u := m.For("default", nil)
+	const age = `mcp_toolsearch_catalog_served_age_seconds{upstream="default"} `
 
-	m.Serve(0)
-	m.Serve(9 * time.Minute)
-	assert.Contains(t, scrape(t, m), "mcp_toolsearch_catalog_stale_served_total 0")
-	assert.Contains(t, scrape(t, m), "mcp_toolsearch_catalog_served_age_seconds 540")
+	u.Serve(0)
+	u.Serve(9 * time.Minute)
+	assert.Contains(t, scrape(t, m), `mcp_toolsearch_catalog_stale_served_total{upstream="default"} 0`)
+	assert.Contains(t, scrape(t, m), age+"540")
 
-	m.Serve(40 * time.Minute)
-	m.Serve(10 * time.Minute)
+	u.Serve(40 * time.Minute)
+	u.Serve(10 * time.Minute)
 	out := scrape(t, m)
-	assert.Contains(t, out, "mcp_toolsearch_catalog_stale_served_total 2")
-	assert.Contains(t, out, "mcp_toolsearch_catalog_served_age_seconds 2400")
+	assert.Contains(t, out, `mcp_toolsearch_catalog_stale_served_total{upstream="default"} 2`)
+	assert.Contains(t, out, age+"2400")
 
 	clk.advance(90 * time.Second)
-	m.Serve(time.Second)
-	assert.Contains(t, scrape(t, m), "mcp_toolsearch_catalog_served_age_seconds 2400", "a minute or two back")
+	u.Serve(time.Second)
+	assert.Contains(t, scrape(t, m), age+"2400", "a minute or two back")
 	clk.advance(time.Minute)
-	assert.Contains(t, scrape(t, m), "mcp_toolsearch_catalog_served_age_seconds 1", "older serves are forgotten")
+	assert.Contains(t, scrape(t, m), age+"1", "older serves are forgotten")
 	clk.advance(3 * time.Minute)
-	assert.Contains(t, scrape(t, m), "mcp_toolsearch_catalog_served_age_seconds 0", "nothing served lately")
+	assert.Contains(t, scrape(t, m), age+"0", "nothing served lately")
 }
 
 type caller struct{}
@@ -134,9 +159,10 @@ func (caller) CallTool(context.Context, string, string, json.RawMessage) (*mcp.C
 func TestMiddlewareCountsToolCalls(t *testing.T) {
 	t.Parallel()
 	m := metrics.New(nil)
+	u := m.For("default", nil)
 	list := func(context.Context, string) ([]*mcp.Tool, error) { return []*mcp.Tool{{Name: "echo"}}, nil }
-	opts := &server.Options{Middleware: []mcp.Middleware{m.Middleware()}, OnSearch: m.Search}
-	srv := server.New(opts, catalog.NewStore(catalog.Tools(list), &catalog.StoreOptions{OnBuild: m.Build}), caller{})
+	opts := &server.Options{Middleware: []mcp.Middleware{u.Middleware()}, OnSearch: u.Search}
+	srv := server.New(opts, catalog.NewStore(catalog.Tools(list), &catalog.StoreOptions{OnBuild: u.Build}), caller{})
 	ct, st := mcp.NewInMemoryTransports()
 	ss, err := srv.Connect(t.Context(), st, nil)
 	require.NoError(t, err)
@@ -154,9 +180,10 @@ func TestMiddlewareCountsToolCalls(t *testing.T) {
 	}
 
 	out := scrape(t, m)
-	assert.Contains(t, out, `mcp_toolsearch_tool_calls_total{outcome="ok",tool="search_tools"} 1`)
-	assert.Contains(t, out, `mcp_toolsearch_tool_calls_total{outcome="tool_error",tool="call_destructive_tool"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_tool_calls_total{outcome="ok",tool="search_tools",upstream="default"} 1`)
+	assert.Contains(t, out,
+		`mcp_toolsearch_tool_calls_total{outcome="tool_error",tool="call_destructive_tool",upstream="default"} 1`)
 	assert.Contains(t, out, `tool="unknown"`)
 	assert.NotContains(t, out, "made_up")
-	assert.Contains(t, out, `mcp_toolsearch_searches_total{mode="lexical"} 1`)
+	assert.Contains(t, out, `mcp_toolsearch_searches_total{mode="lexical",upstream="default"} 1`)
 }
