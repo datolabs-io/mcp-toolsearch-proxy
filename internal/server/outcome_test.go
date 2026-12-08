@@ -52,17 +52,17 @@ func (o *outcomes) last() string {
 // down when r is nil, recording outcomes.
 func outcomeFixture(t *testing.T, r *recording) (*mcp.ClientSession, *outcomes) {
 	t.Helper()
-	var up *httptest.Server
+	var target string
 	if r != nil {
 		r.release = make(chan struct{})
-		up = httptest.NewServer(r.handler())
+		up := httptest.NewServer(r.handler())
 		t.Cleanup(up.Close)
 		t.Cleanup(func() { close(r.release) })
+		target = up.URL
 	} else {
-		up = httptest.NewServer(http.NotFoundHandler())
-		up.Close()
+		target = unreachable(t)
 	}
-	client := upstream.New(up.URL, &upstream.Options{ListRetries: -1, CallTimeout: 200 * time.Millisecond})
+	client := upstream.New(target, &upstream.Options{ListRetries: -1, CallTimeout: 200 * time.Millisecond})
 	rec := &outcomes{}
 	opts := &server.Options{Middleware: []mcp.Middleware{rec.middleware()}}
 	ts := httptest.NewServer(server.Handler(server.New(opts, catalog.NewStore(listing(client), nil), client), opts))

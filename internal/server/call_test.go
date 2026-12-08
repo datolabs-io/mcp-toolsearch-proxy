@@ -270,9 +270,8 @@ func TestCallWriteWithoutAResultMayHaveRun(t *testing.T) {
 
 func TestCallToAnUnreachableUpstreamKeepsItsAddressOut(t *testing.T) {
 	t.Parallel()
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
-	client := upstream.New(down.URL, &upstream.Options{ListRetries: -1})
+	down := unreachable(t)
+	client := upstream.New(down, &upstream.Options{ListRetries: -1})
 	lister := catalog.Tools(func(context.Context, string) ([]*mcp.Tool, error) {
 		return []*mcp.Tool{tool("records_delete", nil)}, nil
 	})
@@ -287,20 +286,19 @@ func TestCallToAnUnreachableUpstreamKeepsItsAddressOut(t *testing.T) {
 	assert.True(t, res.IsError)
 	assert.Contains(t, text(res), "refused")
 	assert.Contains(t, text(res), "was not called")
-	host := strings.TrimPrefix(down.URL, "http://")
+	host := strings.TrimPrefix(down, "http://")
 	assert.NotContains(t, text(res), host)
 	assert.Contains(t, logs.String(), host, "the detail goes to the log")
 }
 
 func TestFailedCatalogKeepsTheUpstreamAddressOut(t *testing.T) {
 	t.Parallel()
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
-	client := upstream.New(down.URL, &upstream.Options{ListRetries: -1})
+	down := unreachable(t)
+	client := upstream.New(down, &upstream.Options{ListRetries: -1})
 	ts := httptest.NewServer(server.Handler(server.New(nil, catalog.NewStore(listing(client), nil), client), nil))
 	t.Cleanup(ts.Close)
 	cs := connect(t, ts.URL+"/mcp")
-	host := strings.TrimPrefix(down.URL, "http://")
+	host := strings.TrimPrefix(down, "http://")
 
 	for _, res := range []*mcp.CallToolResult{
 		call(t, cs, server.ToolSearch, map[string]any{"query": "weather"}),

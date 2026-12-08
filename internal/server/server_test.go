@@ -414,9 +414,8 @@ func TestCallRefusesMalformedArguments(t *testing.T) {
 
 func TestUnreachableUpstreamIsAToolError(t *testing.T) {
 	t.Parallel()
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
-	client := upstream.New(down.URL, nil)
+	down := unreachable(t)
+	client := upstream.New(down, nil)
 	ts := httptest.NewServer(server.Handler(server.New(nil, catalog.NewStore(listing(client), nil), client), nil))
 	t.Cleanup(ts.Close)
 	cs := connect(t, ts.URL+"/mcp")
@@ -745,10 +744,11 @@ func proxyWith(t *testing.T, opts *server.Options, down bool) string {
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
 	))
 	t.Cleanup(up.Close)
+	target := up.URL
 	if down {
-		up.Close()
+		target = unreachable(t)
 	}
-	client := upstream.New(up.URL, nil)
+	client := upstream.New(target, nil)
 	ts := httptest.NewServer(server.ProxyHandler(opts, catalog.NewStore(listing(client), nil), client))
 	t.Cleanup(ts.Close)
 	return ts.URL + "/mcp"
