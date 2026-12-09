@@ -207,3 +207,16 @@ func TestInstructionsWithoutServersStayInTheHandshake(t *testing.T) {
 	assert.True(t, asked.IsError)
 	assert.Contains(t, text(asked), "the handshake carries all of the upstream's")
 }
+
+// Every tool the server offers is named in logs and metrics as itself.
+func TestEveryToolIsNamedInLogsAndMetrics(t *testing.T) {
+	t.Parallel()
+	cs := connect(t, proxy(t).url)
+
+	res, err := cs.ListTools(t.Context(), nil)
+
+	require.NoError(t, err)
+	for _, tl := range res.Tools {
+		assert.Equal(t, tl.Name, server.ToolName(tl.Name))
+	}
+}

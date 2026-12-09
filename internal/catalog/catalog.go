@@ -244,12 +244,15 @@ func FromListing(ctx context.Context, listing Listing, emb Embedder) (*Catalog, 
 	c.in = splitInstructions(listing.Instructions, tools)
 	docs := make([]search.Doc, len(tools))
 	texts := make([]string, len(tools))
+	// Each server's summary is made once: its tools share it.
+	summaries := make(map[string]string, len(c.in.servers))
+	for _, srv := range c.in.servers {
+		summaries[srv.Name] = srv.Summary(serverSummaryRunes)
+	}
 	for i, t := range tools {
 		docs[i] = Doc(t)
 		texts[i] = docs[i].Text()
-		if s, ok := c.Server(c.ServerOf(t.Name)); ok {
-			docs[i].Server = s.Summary(serverSummaryRunes)
-		}
+		docs[i].Server = summaries[c.ServerOf(t.Name)]
 	}
 	var vecs [][]float32
 	var err error

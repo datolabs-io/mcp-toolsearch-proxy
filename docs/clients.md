@@ -111,7 +111,8 @@ sentence that says what it is and what else it is called: that sentence is what 
 and search reads it too.
 
 From a single server, the handshake carries its instructions as they are, cut at the limit: put what matters first.
-`-max-instructions 0` stops forwarding entirely.
+`-max-instructions 0` stops forwarding them in the handshake; `search_tools`, `describe_tool` and
+`get_server_instructions` still return a gateway's servers' instructions.
 
 ## When you don't need this
 
