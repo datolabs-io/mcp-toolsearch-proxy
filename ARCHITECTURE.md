@@ -104,7 +104,10 @@ error, which is passed on; the upstream could not be reached or refused the cred
 the request went out and no result came back, in which case a write's call tool says the tool may still have run,
 and whether its server marks it idempotent. The
 text names a coarse class (timeout, refused, unauthorized, dropped, too large) and never the transport's error, which
-holds the upstream's address; that goes to the log.
+holds the upstream's address; that goes to the log. When a handshake or a listing gets an HTTP error other than
+401 or 403, the log line also holds the first 200 characters of its body on one line, since the SDK reports a
+plain-text answer, such as a gateway passing on a backend's 400, by its status alone. A tool call's answer is never
+logged this way, as it may repeat the arguments.
 
 Before a call goes upstream, its arguments are checked against the tool's input schema in the caller's catalog, and a
 call that does not fit is refused with what is wrong and the schema (cut to 8 KiB like a search result's, or a note that
