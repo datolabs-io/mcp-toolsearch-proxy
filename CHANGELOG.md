@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.12.0...v0.13.0) (2026-12-09)
+
+
+### Features
+
+* **upstream:** log the start of a plain-text HTTP error body ([#43](https://github.com/datolabs-io/mcp-toolsearch-proxy/issues/43)) ([fa987f0](https://github.com/datolabs-io/mcp-toolsearch-proxy/commit/fa987f099be188c4bbbb33af2e227f67a1554df5))
+
 ## [0.12.0](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.11.1...v0.12.0) (2026-12-09)
 
 
