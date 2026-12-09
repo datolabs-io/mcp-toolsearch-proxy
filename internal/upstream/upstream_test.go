@@ -333,6 +333,7 @@ func TestCallsEndWithTheCaller(t *testing.T) {
 // one when n is negative.
 type failure struct {
 	status, n int
+	body      string // the plain text answered; the status text when empty
 }
 
 // flaky counts the requests of each method it serves, by MCP method, read
@@ -372,7 +373,11 @@ func (f *flaky) wrap(next http.Handler) http.Handler {
 			}
 		}
 		if ok && (fail.n < 0 || n <= fail.n) {
-			http.Error(w, http.StatusText(fail.status), fail.status)
+			text := fail.body
+			if text == "" {
+				text = http.StatusText(fail.status)
+			}
+			http.Error(w, text, fail.status)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -694,6 +699,59 @@ func TestErrorDetailNeverHoldsTheUpstreamsMessage(t *testing.T) {
 	_, err = upstream.New(closed.URL, nil).CallTool(t.Context(), "", "echo", nil)
 	assert.Contains(t, callError(t, err).Detail(), strings.TrimPrefix(closed.URL, "http://"),
 		"transport detail is kept for the log")
+}
+
+func TestHandshakeFailureDetailHoldsTheStartOfThePlainAnswer(t *testing.T) {
+	t.Parallel()
+	ts := flakyServer(t, &flaky{fails: map[string]failure{
+		"initialize": {status: http.StatusBadRequest, n: -1, body: "Bad Request: X-Memoryd-Actor is required\n"},
+	}})
+	opts := &upstream.Options{ListRetries: -1, ProtocolVersion: "2025-11-25"}
+
+	_, err := upstream.New(ts.URL, opts).ListTools(t.Context(), "Bearer x")
+
+	e := callError(t, err)
+	assert.Equal(t, upstream.ClassDropped, e.Class)
+	assert.Contains(t, e.Detail(), `upstream said "Bad Request: X-Memoryd-Actor is required"`)
+}
+
+func TestListingFailureDetailHoldsTheStartOfThePlainAnswer(t *testing.T) {
+	t.Parallel()
+	ts := flakyServer(t, &flaky{fails: map[string]failure{
+		"tools/list": {status: http.StatusBadRequest, n: -1, body: "no listing\tfor\x00you"},
+	}})
+
+	_, err := upstream.New(ts.URL, &upstream.Options{ListRetries: -1}).ListTools(t.Context(), "Bearer x")
+
+	assert.Contains(t, callError(t, err).Detail(), `upstream said "no listing for you"`)
+}
+
+func TestFailureDetailKeepsOnlyTheStartOfALongAnswer(t *testing.T) {
+	t.Parallel()
+	long := "Bad Request: " + strings.Repeat("x", 4096)
+	ts := flakyServer(t, &flaky{fails: map[string]failure{
+		"initialize": {status: http.StatusBadRequest, n: -1, body: long},
+	}})
+	opts := &upstream.Options{ListRetries: -1, ProtocolVersion: "2025-11-25"}
+
+	_, err := upstream.New(ts.URL, opts).ListTools(t.Context(), "Bearer x")
+
+	detail := callError(t, err).Detail()
+	assert.Contains(t, detail, `upstream said "Bad Request: xxx`)
+	assert.Less(t, len(detail), 600)
+}
+
+func TestCallFailureDetailNeverHoldsTheCallsAnswer(t *testing.T) {
+	t.Parallel()
+	ts := flakyServer(t, &flaky{fails: map[string]failure{
+		"tools/call": {status: http.StatusBadRequest, n: -1, body: "bad argument s3cr3t"},
+	}})
+
+	_, err := upstream.New(ts.URL, nil).CallTool(t.Context(), "Bearer x", "echo", json.RawMessage(`{"text":"s3cr3t"}`))
+
+	e := callError(t, err)
+	assert.True(t, e.Sent)
+	assert.NotContains(t, e.Detail(), "s3cr3t", "a call's answer may repeat its arguments")
 }
 
 func TestListFailuresAreClassified(t *testing.T) {

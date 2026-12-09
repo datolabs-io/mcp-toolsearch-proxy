@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,9 +9,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -239,6 +243,7 @@ func (c *Client) callOnce(
 	defer func() { _ = cs.Close() }()
 	// What counts from here is how the call went.
 	t.start()
+	t.quiet.Store(true)
 	params := &mcp.CallToolParams{Name: name}
 	if len(args) > 0 {
 		params.Arguments = args
@@ -456,7 +461,9 @@ func (c *Client) connect(ctx context.Context, t *withAuthorization) (*mcp.Client
 // but the caller's own credential, and its Host when host is set. It
 // notes whether the upstream refused the caller, and cuts off the response
 // bodies of an operation once they add up to more than limit, noting that
-// too: the SDK reads a body whole, and a listing keeps every page.
+// too: the SDK reads a body whole, and a listing keeps every page. Unless
+// quiet, it keeps the start of the last HTTP error's body for the log, since
+// the SDK reports a plain-text answer by its status alone.
 type withAuthorization struct {
 	next     http.RoundTripper
 	value    string
@@ -465,7 +472,13 @@ type withAuthorization struct {
 	left     atomic.Int64 // bytes of the limit not yet read
 	refused  atomic.Bool
 	tooLarge atomic.Bool
+	// quiet is set for a tool call, whose answer may repeat its arguments.
+	quiet atomic.Bool
+	said  atomic.Pointer[string]
 }
+
+// saidLimit is how much of an HTTP error's body is kept for the log.
+const saidLimit = 200
 
 func (t *withAuthorization) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
@@ -493,8 +506,41 @@ func (t *withAuthorization) RoundTrip(r *http.Request) (*http.Response, error) {
 		t.tooLarge.Store(true)
 		return nil, ErrTooLarge
 	}
+	if resp.StatusCode >= http.StatusBadRequest && !t.refused.Load() && !t.quiet.Load() {
+		t.keep(resp)
+	}
 	resp.Body = &limitedBody{ReadCloser: resp.Body, t: t}
 	return resp, nil
+}
+
+// keep notes the start of resp's body, as printable text on one line, and
+// leaves the body whole for the SDK, which reads a JSON-RPC answer from it.
+// A refusal's body is not kept: the class says enough, and it may echo the
+// credential.
+func (t *withAuthorization) keep(resp *http.Response) {
+	head := make([]byte, saidLimit*utf8.UTFMax)
+	n, _ := io.ReadFull(resp.Body, head)
+	head = head[:n]
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+	if text := printable(head, saidLimit); text != "" {
+		t.said.Store(&text)
+	}
+}
+
+// printable returns b as valid UTF-8 on one line, with each run of spaces
+// and control characters as one space, cut to at most limit runes.
+func printable(b []byte, limit int) string {
+	fields := strings.FieldsFunc(strings.ToValidUTF8(string(b), ""), func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	})
+	text := strings.Join(fields, " ")
+	if runes := []rune(text); len(runes) > limit {
+		text = string(runes[:limit]) + "…"
+	}
+	return text
 }
 
 // start begins an operation once connected: a refused server/discover is
@@ -504,13 +550,21 @@ func (t *withAuthorization) start() {
 	t.refused.Store(false)
 	t.tooLarge.Store(false)
 	t.left.Store(t.limit)
+	t.said.Store(nil)
 }
 
 // over returns err as an ErrTooLarge when a response was cut off at the
-// limit, since the SDK reports a failed read without its cause.
+// limit, since the SDK reports a failed read without its cause, and adds
+// the start of the upstream's plain-text answer when one was kept.
 func (t *withAuthorization) over(err error) error {
-	if err != nil && t.tooLarge.Load() && !errors.Is(err, ErrTooLarge) {
-		return fmt.Errorf("%w: responses over %d bytes: %w", ErrTooLarge, t.limit, err)
+	if err == nil {
+		return nil
+	}
+	if t.tooLarge.Load() && !errors.Is(err, ErrTooLarge) {
+		err = fmt.Errorf("%w: responses over %d bytes: %w", ErrTooLarge, t.limit, err)
+	}
+	if said := t.said.Load(); said != nil {
+		err = fmt.Errorf("%w (upstream said %q)", err, *said)
 	}
 	return err
 }
