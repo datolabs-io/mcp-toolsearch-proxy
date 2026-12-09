@@ -73,9 +73,10 @@ type Embedder interface {
 // Catalog is the tools one caller may use, indexed for search.
 type Catalog struct {
 	tools []*mcp.Tool
-	// instructions are the upstream server's, as it gave them.
-	instructions string
-	byName       map[string]*mcp.Tool
+	// in are the upstream server's instructions, as it gave them and
+	// split by the servers behind it.
+	in     instructions
+	byName map[string]*mcp.Tool
 	// copies holds every tool listed under a name the upstream lists more
 	// than once, in the order listed.
 	copies map[string][]*mcp.Tool
@@ -107,7 +108,32 @@ func (c *Catalog) Ambiguous() map[string]int {
 }
 
 // Instructions are the upstream server's instructions, as it gave them.
-func (c *Catalog) Instructions() string { return c.instructions }
+func (c *Catalog) Instructions() string { return c.in.whole }
+
+// GeneralInstructions are the part of the upstream server's instructions
+// that belongs to no one server behind it: all of them, when they name no
+// server (see Servers).
+func (c *Catalog) GeneralInstructions() string { return c.in.general }
+
+// Servers are the servers behind the upstream that its instructions name,
+// each with its own, in the order given. A gateway that joins the
+// instructions of many servers names each in a header line, "[name]",
+// and prefixes the names of its tools with "name_"; a header no tool's
+// name matches names no server.
+func (c *Catalog) Servers() []Server { return c.in.servers }
+
+// Server returns the server called name, as Servers lists it.
+func (c *Catalog) Server(name string) (Server, bool) {
+	i, ok := c.in.byName[name]
+	if !ok {
+		return Server{}, false
+	}
+	return c.in.servers[i], true
+}
+
+// ServerOf returns the name of the server the tool called name belongs to,
+// or "" when no server the instructions name prefixes it.
+func (c *Catalog) ServerOf(name string) string { return c.in.serverOf[name] }
 
 // Len is the number of tools.
 func (c *Catalog) Len() int { return len(c.tools) }
@@ -187,6 +213,19 @@ func (c *Catalog) warnAmbiguous(ctx context.Context, logger *slog.Logger) {
 // tool, and is ambiguous (see Copies): the upstream decides which a call
 // reaches, so the catalog cannot tell which annotations apply.
 func New(ctx context.Context, tools []*mcp.Tool, emb Embedder) (*Catalog, error) {
+	return FromListing(ctx, Listing{Tools: tools}, emb)
+}
+
+// serverSummaryRunes bounds what search reads of a tool's server: the
+// first sentence of its instructions, which usually says what the server
+// is for and what else it is called.
+const serverSummaryRunes = 300
+
+// FromListing indexes the listing's tools as New does, with its
+// instructions split by the servers behind the upstream (see Servers). Each
+// tool is also found by the first sentence of its server's instructions.
+func FromListing(ctx context.Context, listing Listing, emb Embedder) (*Catalog, error) {
+	tools := listing.Tools
 	c := &Catalog{byName: make(map[string]*mcp.Tool, len(tools)), copies: map[string][]*mcp.Tool{}, built: time.Now()}
 	unique := make([]*mcp.Tool, 0, len(tools))
 	for _, t := range tools {
@@ -202,11 +241,15 @@ func New(ctx context.Context, tools []*mcp.Tool, emb Embedder) (*Catalog, error)
 	}
 	tools = unique
 	c.tools = tools
+	c.in = splitInstructions(listing.Instructions, tools)
 	docs := make([]search.Doc, len(tools))
 	texts := make([]string, len(tools))
 	for i, t := range tools {
 		docs[i] = Doc(t)
 		texts[i] = docs[i].Text()
+		if s, ok := c.Server(c.ServerOf(t.Name)); ok {
+			docs[i].Server = s.Summary(serverSummaryRunes)
+		}
 	}
 	var vecs [][]float32
 	var err error
@@ -484,9 +527,8 @@ func (s *Store) build(ctx context.Context, key, authorization string, since time
 			s.fail(key, lerr)
 			return nil, lerr
 		}
-		c, eerr := New(bctx, listing.Tools, s.emb)
+		c, eerr := FromListing(bctx, listing, s.emb)
 		c.warnAmbiguous(bctx, s.logger)
-		c.instructions = listing.Instructions
 		c.built = s.now()
 		s.report(len(listing.Tools), start, eerr)
 		s.put(key, c)

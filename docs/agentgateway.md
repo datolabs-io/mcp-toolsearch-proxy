@@ -96,6 +96,10 @@ discover fails, and so does the `initialize` the client then falls back to. Unti
 Without `backendAuth: passthrough` on the proxy's route, the gateway strips the token after validating it, and
 `/mcp/all` then refuses every request from the proxy.
 
+The route the proxy lists from needs `prefixMode: always`: the proxy splits the gateway's joined instructions by target
+and finds each tool's target by its name's prefix (ADR 11). Without prefixes, every server's instructions stay in one
+text, cut at `-max-instructions`.
+
 Without `prefixMode: never`, the gateway renames the proxy's tools after its target, so clients see
 `toolsearch_search_tools` instead of `search_tools`.
 

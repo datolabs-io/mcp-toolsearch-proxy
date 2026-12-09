@@ -11,7 +11,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -467,7 +466,7 @@ func (p *perCaller) instructions(r *http.Request) string {
 // does not wait for it either.
 func upstreamInstructions(ctx context.Context, o Options, store *catalog.Store, auth string) string {
 	if c, ok := store.Cached(auth); ok {
-		return capInstructions(c.Instructions(), o.MaxInstructions)
+		return handshakeText(c, o.MaxInstructions)
 	}
 	built := make(chan *catalog.Catalog, 1)
 	go func() {
@@ -481,7 +480,7 @@ func upstreamInstructions(ctx context.Context, o Options, store *catalog.Store, 
 	select {
 	case c, ok := <-built:
 		if ok {
-			return capInstructions(c.Instructions(), o.MaxInstructions)
+			return handshakeText(c, o.MaxInstructions)
 		}
 	case <-timer.C:
 	case <-ctx.Done():
@@ -503,22 +502,6 @@ func (p *perCaller) server(r *http.Request) *mcp.Server {
 	srv := newServer(p.o, p.store, p.caller, upstream)
 	p.servers[upstream] = srv
 	return srv
-}
-
-// upstreamPreamble introduces the upstream server's instructions.
-const upstreamPreamble = "\n\nThe upstream server's own instructions follow. They describe the tools reached " +
-	"through search_tools and the call tools, by their upstream names.\n\n"
-
-// cutNote ends upstream instructions cut at the limit.
-const cutNote = "\n\n[The upstream server's instructions are cut here: they are longer than this proxy forwards.]"
-
-// capInstructions returns s, or its first limit characters followed by
-// cutNote when it is longer.
-func capInstructions(s string, limit int) string {
-	if utf8.RuneCountInString(s) <= limit {
-		return s
-	}
-	return string([]rune(s)[:limit]) + cutNote
 }
 
 // endpoint is an MCP endpoint handler serves: at path, with a server from

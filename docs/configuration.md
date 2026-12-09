@@ -23,7 +23,7 @@ no secret. `mcp-toolsearch-proxy -h` prints the same list.
 | `-max-catalogs` | `TOOLSEARCH_MAX_CATALOGS` | `16` | how many callers' catalogs are kept; each new token is a new caller |
 | `-max-in-flight` | `MCP_MAX_IN_FLIGHT` | `8` | how many MCP requests are served at once; one more is refused with 503 |
 | `-max-in-flight-bytes` | `MCP_MAX_IN_FLIGHT_BYTES` | `32MiB` | how many bytes of request bodies are served at once, such as 32MiB; a request that does not fit is refused with 503. A request of unknown length counts as the largest allowed, 24MiB |
-| `-max-instructions` | `TOOLSEARCH_MAX_INSTRUCTIONS` | `10000` | how many characters of the upstream server's instructions the handshake forwards; longer ones are cut, 0 forwards none |
+| `-max-instructions` | `TOOLSEARCH_MAX_INSTRUCTIONS` | `3000` | how many characters of the upstream server's instructions the handshake forwards; longer ones are cut, and a gateway's servers are listed by name, their instructions coming with their tools; 0 forwards none |
 | `-max-response-bytes` | `TOOLSEARCH_MAX_RESPONSE_BYTES` | `32MiB` | the most bytes taken from the upstream for one operation, such as 32MiB: a tool call's result, or every page of a listing together; one that sends more fails |
 | `-max-tools` | `TOOLSEARCH_MAX_TOOLS` | `10000` | the most tools a caller's listing may hold; a larger one fails |
 | `-metrics-addr` | `MCP_METRICS_ADDR` | empty | listen address for Prometheus metrics at /metrics; empty for none |

@@ -19,8 +19,9 @@ them use directly, and anything that puts a token, query, argument or result in 
 
 The proxy forwards the upstream's instructions to every caller's client, which puts them in the model's context next
 to the user's own instructions. Behind a gateway, that text comes from every server the gateway joins, so any one of
-them can put instruction-grade text in front of every user of the proxy. Trust each upstream server's instructions as
-you trust its tools, or set `-max-instructions 0` to forward none.
+them can put instruction-grade text in front of every user of the proxy, in the handshake and in the results of
+`search_tools`, `describe_tool` and `get_server_instructions`. Trust each upstream server's instructions as you trust
+its tools, or set `-max-instructions 0` to forward none in the handshake.
 
 The call tools trust each upstream tool's annotations. A server that marks a write as read-only gets it called through
 `call_read_tool`, and one that marks a destructive write `destructiveHint: false` gets it called through

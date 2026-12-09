@@ -139,7 +139,7 @@ func TestTheGatewayRefusesCallersWithoutAToken(t *testing.T) {
 	}
 }
 
-func TestTheProxyOffersSixTools(t *testing.T) {
+func TestTheProxyOffersSevenTools(t *testing.T) {
 	t.Parallel()
 
 	res, err := connect(t, env(t, "E2E_SEARCH_URL"), token(t, "alice")).ListTools(t.Context(), nil)
@@ -149,7 +149,7 @@ func TestTheProxyOffersSixTools(t *testing.T) {
 		t,
 		[]string{
 			"call_destructive_tool", "call_read_tool", "call_read_tools", "call_write_tool", "describe_tool",
-			"search_tools",
+			"get_server_instructions", "search_tools",
 		},
 		names(res.Tools),
 	)
@@ -362,6 +362,34 @@ func TestHandshakeCarriesTheGatewaysInstructions(t *testing.T) {
 
 	assert.Contains(t, got, "search_tools")
 	assert.Contains(t, got, "gateway")
+}
+
+// agentgateway joins the instructions of its targets under their names,
+// and the proxy hands each server's to the caller with its tools.
+func TestSearchCarriesTheInstructionsOfTheToolsServer(t *testing.T) {
+	t.Parallel()
+	cs := connect(t, env(t, "E2E_SEARCH_URL"), token(t, "alice"))
+	handshake := cs.InitializeResult().Instructions
+
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{
+		Name: "search_tools", Arguments: map[string]any{"query": "weather forecast", "limit": 3},
+	})
+
+	require.NoError(t, err)
+	require.False(t, res.IsError, "%v", res.Content)
+	var out struct {
+		Tools []struct {
+			Name   string `json:"name"`
+			Server string `json:"server"`
+		} `json:"tools"`
+		Servers map[string]string `json:"servers"`
+	}
+	decode(t, res.StructuredContent, &out)
+	require.NotEmpty(t, out.Tools)
+	assert.Equal(t, "weather", out.Tools[0].Server, out.Tools[0].Name)
+	assert.Contains(t, out.Servers["weather"], "degrees Celsius")
+	assert.Contains(t, handshake, "- weather: The weather server forecasts for places in Lithuania.")
+	assert.NotContains(t, handshake, "degrees Celsius", "the rest comes with the tools")
 }
 
 func TestSearchReturnsInputSchemasOfTheBestMatches(t *testing.T) {
