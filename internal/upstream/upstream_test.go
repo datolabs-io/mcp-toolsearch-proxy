@@ -704,7 +704,7 @@ func TestErrorDetailNeverHoldsTheUpstreamsMessage(t *testing.T) {
 func TestHandshakeFailureDetailHoldsTheStartOfThePlainAnswer(t *testing.T) {
 	t.Parallel()
 	ts := flakyServer(t, &flaky{fails: map[string]failure{
-		"initialize": {status: http.StatusBadRequest, n: -1, body: "Bad Request: X-Memoryd-Actor is required\n"},
+		"initialize": {status: http.StatusBadRequest, n: -1, body: "Bad Request: X-Tenant-Id is required\n"},
 	}})
 	opts := &upstream.Options{ListRetries: -1, ProtocolVersion: "2025-11-25"}
 
@@ -712,7 +712,7 @@ func TestHandshakeFailureDetailHoldsTheStartOfThePlainAnswer(t *testing.T) {
 
 	e := callError(t, err)
 	assert.Equal(t, upstream.ClassDropped, e.Class)
-	assert.Contains(t, e.Detail(), `upstream said "Bad Request: X-Memoryd-Actor is required"`)
+	assert.Contains(t, e.Detail(), `upstream said "Bad Request: X-Tenant-Id is required"`)
 }
 
 func TestListingFailureDetailHoldsTheStartOfThePlainAnswer(t *testing.T) {
