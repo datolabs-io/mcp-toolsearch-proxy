@@ -1,9 +1,9 @@
 # mcp-toolsearch-proxy architecture
 
-`mcp-toolsearch-proxy` is an MCP server with six tools, `search_tools`, `describe_tool`, `call_read_tool`,
-`call_read_tools`, `call_write_tool` and `call_destructive_tool`, in front of an upstream MCP server with many. It
-is a client of that upstream on behalf of each caller, with the caller's own token (ADR 4), and keeps nothing on disk
-but the model it searches with.
+`mcp-toolsearch-proxy` is an MCP server with seven tools, `search_tools`, `describe_tool`, `get_server_instructions`,
+`call_read_tool`, `call_read_tools`, `call_write_tool` and `call_destructive_tool`, in front of an upstream MCP server
+with many. It is a client of that upstream on behalf of each caller, with the caller's own token (ADR 4), and keeps
+nothing on disk but the model it searches with.
 
 The proxy reads the four hints MCP gives a tool, with the spec's defaults for those a server leaves out
 (`readOnlyHint` false, `destructiveHint` true, `idempotentHint` false, `openWorldHint` true), and puts each tool in one
@@ -35,7 +35,7 @@ describes one upstream and holds for each.
 
 ```text
 cmd/mcp-toolsearch-proxy/  the program: configuration, start-up, signals, fetch-model
-internal/server/           the MCP server, its six tools, argument checks, the HTTP handler, logging
+internal/server/           the MCP server, its seven tools, argument checks, the HTTP handler, logging
 internal/catalog/          a catalog of tools per caller, built from the caller's own tools/list (ADR 5)
 internal/search/           lexical ranking (BM25 over folded, stemmed words), cosine ranking and their fusion
 internal/embed/            the built-in static embedding model: tokenizer, weights, download (ADR 6)
@@ -68,12 +68,24 @@ vendor/                    vendored dependencies (ADR 1)
 The handshake is per caller too. MCP gives a server one `instructions` string, which clients put in the model's context;
 behind the proxy, the upstream's would otherwise be lost. `ProxyHandler` answers each request with a server whose
 instructions are the proxy's own followed by those of the caller's catalog, which its build received in the upstream
-handshake, cut at `-max-instructions` characters. Servers are kept per distinct text. Without a catalog, as without a
-token or while the upstream is down, the handshake carries the proxy's own instructions alone. Only a handshake
-(`initialize`, or `server/discover` under MCP 2026-07-28) looks the instructions up, from the `Mcp-Method` header or the
-first 64 KiB of the body. Without a catalog kept, it waits up to `-handshake-wait` (3 s) for one. The proxy does not
-split the upstream's text by server: the protocol has no structure for it. Clients cut instructions again, far below
-the default cap (Claude Code at 4,096 characters), so only the start of a long upstream text reaches a model.
+handshake, in at most `-max-instructions` characters (3,000 by default). Servers are kept per distinct text. Without a
+catalog, as without a token or while the upstream is down, the handshake carries the proxy's own instructions alone.
+Only a handshake (`initialize`, or `server/discover` under MCP 2026-07-28) looks the instructions up, from the
+`Mcp-Method` header or the first 64 KiB of the body. Without a catalog kept, it waits up to `-handshake-wait` (3 s) for
+one.
+
+A gateway that aggregates servers joins their instructions into its one string, and clients cut that string again
+(Claude Code at 4,096 characters), so one text for every server leaves the late ones out (ADR 11). The catalog splits
+the upstream's text by server where the gateway marks it: agentgateway writes its own text, then each target's under a
+`[name]` line after a blank line, and prefixes each of the target's tools `name_`. A header counts only when some
+tool's name has its prefix, and a tool belongs to the server with the longest name that prefixes it. With servers
+found, the handshake carries the part for no one server and an index of the servers, each with the first sentence of
+its instructions, or names alone when that does not fit. `search_tools` and `describe_tool` name each tool's server and
+return, once a result, the instructions of the servers of the tools in it, cut at 8,000 characters, leaving out those
+the caller names in `knownServers`; `get_server_instructions` returns them whole by name. Lexical search also reads
+the first sentence of a tool's server's instructions, at half the weight of its description, so a query that names
+what a server is for, such as the shop it fronts, finds its tools. Text without servers is forwarded as before, cut
+at the limit.
 
 Every upstream operation opens its own connection and closes it after: the protocol keeps no state between requests, and
 a connection kept per caller would outlive the token it carries. The SDK speaks MCP 2026-07-28 and falls back to older

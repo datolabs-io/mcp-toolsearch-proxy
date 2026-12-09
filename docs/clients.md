@@ -5,12 +5,12 @@ examples use `https://mcp.example.com/mcp/search`.
 
 ## What allowing reads grants
 
-Six tools reach the model. `search_tools` and `describe_tool` only read the catalog. `call_read_tool` calls tools the
-upstream marks read-only, and `call_read_tools` calls several of them at once. `call_write_tool` calls tools the
-upstream marks as writes that only add (`destructiveHint: false`), and reads. `call_destructive_tool` calls any tool. The
-point of the split is to let the first four run without asking, choose for `call_write_tool`, and keep asking before
-every `call_destructive_tool`. Writes are never batched, so each one keeps its own approval. `-max-batch-calls 0`
-leaves `call_read_tools` out.
+Seven tools reach the model. `search_tools`, `describe_tool` and `get_server_instructions` only read the catalog.
+`call_read_tool` calls tools the upstream marks read-only, and `call_read_tools` calls several of them at once.
+`call_write_tool` calls tools the upstream marks as writes that only add (`destructiveHint: false`), and reads.
+`call_destructive_tool` calls any tool. The point of the split is to let the first five run without asking, choose for
+`call_write_tool`, and keep asking before every `call_destructive_tool`. Writes are never batched, so each one keeps
+its own approval. `-max-batch-calls 0` leaves `call_read_tools` out.
 
 Be clear about what that standing grant covers. Allowing `call_read_tool` or `call_read_tools` once allows every tool
 the upstream marks read-only, on every server behind it, including servers added to the upstream later. The proxy
@@ -56,7 +56,7 @@ Run `/mcp` in Claude Code to sign in. For an upstream that takes a fixed token i
 `--header "Authorization: Bearer <token>"`.
 
 Claude Code names the tools `mcp__<name>__<tool>`, after the name given to `claude mcp add`. To let reads run without
-asking, allow the four read tools in `.claude/settings.json` (or `~/.claude/settings.json` for every project) and
+asking, allow the five read tools in `.claude/settings.json` (or `~/.claude/settings.json` for every project) and
 leave `call_write_tool` and `call_destructive_tool` out, so they keep asking (add `call_write_tool` to let writes that
 only add run too):
 
@@ -66,6 +66,7 @@ only add run too):
     "allow": [
       "mcp__toolsearch__search_tools",
       "mcp__toolsearch__describe_tool",
+      "mcp__toolsearch__get_server_instructions",
       "mcp__toolsearch__call_read_tool",
       "mcp__toolsearch__call_read_tools"
     ]
@@ -96,15 +97,22 @@ checks tokens, run the proxy over HTTP and connect the client to it with the tok
 
 ## Server instructions are cut by the client
 
-The proxy forwards the upstream's instructions in the handshake, after its own, up to `-max-instructions` characters.
-Clients cut that text again, and much earlier: Claude Code keeps the first 4,096 characters of a server's instructions
-by default (`CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` changes it), so with the proxy's own guidance in front, only about
-the first 3,500 characters of the upstream's text reach the model. Whatever comes after is lost without a sign, and
-the proxy's own note that it cut the text is never seen. Behind a gateway that joins the instructions of many servers,
-which of them survive depends on the order it joins them in.
+Clients cut a server's instructions: Claude Code keeps the first 4,096 characters by default
+(`CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` changes it), and whatever comes after is lost without a sign. The proxy keeps
+its handshake under that: its own guidance and at most `-max-instructions` characters (3,000 by default) of the
+upstream's.
 
-Put what matters into the start of the upstream's instructions, or into the tools' own descriptions, which the model
-reads when it needs them. `-max-instructions 0` stops forwarding entirely.
+Behind a gateway that joins the instructions of many servers under their names, as agentgateway does, the handshake
+carries only an index of the servers, each with the first sentence of its instructions. Each server's instructions
+reach the model whole with its tools: `search_tools` and `describe_tool` name each tool's server and return the
+instructions of those servers once a result, and `get_server_instructions` returns them by name. A model passes the
+servers it has read in `knownServers` to leave them out of later results. So start a server's instructions with one
+sentence that says what it is and what else it is called: that sentence is what the model sees before it searches,
+and search reads it too.
+
+From a single server, the handshake carries its instructions as they are, cut at the limit: put what matters first.
+`-max-instructions 0` stops forwarding them in the handshake; `search_tools`, `describe_tool` and
+`get_server_instructions` still return a gateway's servers' instructions.
 
 ## When you don't need this
 

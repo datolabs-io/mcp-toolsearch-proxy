@@ -15,3 +15,4 @@ rather than rewrite an accepted one.
 | [8](0008-several-queries-in-one-search.md) | Several queries in one search |
 | [9](0009-stdio-sends-no-token.md) | Over stdio, upstream requests carry no token |
 | [10](0010-several-upstreams-in-one-process.md) | Several upstreams in one process, each at its own path |
+| [11](0011-server-instructions-with-their-tools.md) | Each server's instructions come whole, with its tools |

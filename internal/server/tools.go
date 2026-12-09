@@ -69,6 +69,9 @@ type SearchIn struct {
 	Queries []string `json:"queries,omitempty"`
 	Limit   int      `json:"limit,omitempty"`
 	Schemas *bool    `json:"schemas,omitempty"`
+	// KnownServers are servers whose instructions the caller has read, so
+	// that they are left out.
+	KnownServers []string `json:"knownServers,omitempty"`
 }
 
 // Summary is a tool as search_tools shows it.
@@ -76,6 +79,9 @@ type Summary struct {
 	Name        string `json:"name"`
 	Title       string `json:"title,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Server is the server behind the upstream the tool belongs to, when
+	// the upstream's instructions name it.
+	Server string `json:"server,omitempty" jsonschema:"The server the tool belongs to; its instructions are under servers, or come from get_server_instructions."`
 	// ReadOnly says the tool only reads, so call_read_tool can call it.
 	ReadOnly bool `json:"readOnly" jsonschema:"True when the tool only reads: call it with call_read_tool."`
 	// Destructive says a tool that does not only read may delete or
@@ -103,6 +109,9 @@ type SearchOut struct {
 	Results []SearchResult `json:"results,omitempty" jsonschema:"With queries, the best matches of each, in the order asked."`
 	// Total is the number of tools the catalog holds.
 	Total int `json:"total" jsonschema:"How many tools the catalog holds in all."`
+	// Servers holds the instructions of the servers of the tools found,
+	// once each, those the caller knows aside.
+	Servers map[string]string `json:"servers,omitempty" jsonschema:"The instructions of the servers of the tools found, by server: read them before using those tools."`
 }
 
 // SearchResult is the matches of one of a search's queries.
@@ -114,6 +123,8 @@ type SearchResult struct {
 // DescribeIn is the input of describe_tool.
 type DescribeIn struct {
 	Names []string `json:"names" jsonschema:"Names of tools, as search_tools gave them; at most 10."`
+	// KnownServers are as in SearchIn.
+	KnownServers []string `json:"knownServers,omitempty" jsonschema:"Names of servers whose instructions you already have, from an earlier result: their instructions are left out of this one."`
 }
 
 // Detail is a tool as describe_tool shows it: everything its server lists,
@@ -123,6 +134,7 @@ type Detail struct {
 	Name         string               `json:"name"`
 	Title        string               `json:"title,omitempty"`
 	Description  string               `json:"description,omitempty"`
+	Server       string               `json:"server,omitempty"`
 	InputSchema  any                  `json:"inputSchema,omitempty"`
 	OutputSchema any                  `json:"outputSchema,omitempty"`
 	Annotations  *mcp.ToolAnnotations `json:"annotations,omitempty"`
@@ -138,6 +150,8 @@ type DescribeOut struct {
 	// Similar holds, for each unknown name, the tools whose names come
 	// closest.
 	Similar map[string][]string `json:"similar,omitempty" jsonschema:"For each unknown name, the tools closest to it."`
+	// Servers is as in SearchOut.
+	Servers map[string]string `json:"servers,omitempty" jsonschema:"The instructions of the servers of these tools, by server: read them before using those tools."`
 }
 
 // CallIn is the input of call_read_tool, call_write_tool and
@@ -170,18 +184,30 @@ func (t *tools) register(srv *mcp.Server) {
 		Description: "Find the tools that can do what you describe, among all the tools you may use. " +
 			"Returns names and short descriptions, best match first, with the input schemas of the best few; " +
 			"read the input of any other with describe_tool. Give queries instead of query to find several " +
-			"things at once, such as a tool for the task and one for a value the user did not give.",
+			"things at once, such as a tool for the task and one for a value the user did not give. " +
+			"Each tool names its server, and the result carries the instructions of those servers under " +
+			"servers: read them before using their tools, and name them in knownServers in later searches " +
+			"to leave them out.",
 		InputSchema:  searchInSchema(),
 		OutputSchema: searchOutSchema(),
 		Annotations:  readOnly,
 	}, t.search)
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:         ToolDescribe,
-		Title:        "Describe tools",
-		Description:  "Return the full description and input schema of tools found with search_tools.",
+		Name:  ToolDescribe,
+		Title: "Describe tools",
+		Description: "Return the full description and input schema of tools found with search_tools, " +
+			"with their servers' instructions as search_tools gives them.",
 		OutputSchema: describeOutSchema(),
 		Annotations:  readOnly,
 	}, t.describe)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:  ToolServerInstructions,
+		Title: "Get server instructions",
+		Description: "Return the whole instructions of servers behind this one, by name, as search_tools results " +
+			"and the handshake name them. Read a server's instructions before you first use its tools, when no " +
+			"search result has given them yet.",
+		Annotations: readOnly,
+	}, t.serverInstructions)
 	// Call tools by what the upstream tools they call may do, so that a
 	// client can let reads run freely, and writes that only add too if it
 	// likes, and still ask before anything that may delete or overwrite.
@@ -423,6 +449,10 @@ func searchInSchema() *jsonschema.Schema {
 					defaultLimit,
 				),
 			},
+			"knownServers": {
+				Type: typeArray, Items: &jsonschema.Schema{Type: typeString}, MaxItems: ptr(maxKnownServers),
+				Description: knownServersDescription,
+			},
 			"schemas": {
 				// Null, as for any optional argument, means the default.
 				Types: []string{typeNull, typeBoolean},
@@ -523,6 +553,9 @@ func (t *tools) search(
 	if err != nil {
 		return nil, SearchOut{}, err
 	}
+	if err = checkKnown(in.KnownServers); err != nil {
+		return nil, SearchOut{}, err
+	}
 	limit := in.Limit
 	if limit <= 0 {
 		limit = defaultLimit
@@ -541,15 +574,17 @@ func (t *tools) search(
 	}
 	// A tool found by more than one query brings its schema once.
 	given := map[string]bool{}
+	var found []string
 	find := func(query string) []Summary {
-		found, mode := c.Search(ctx, t.store.Embedder(), query, limit)
+		hits, mode := c.Search(ctx, t.store.Embedder(), query, limit)
 		t.onSearch(mode)
-		tools := make([]Summary, 0, len(found))
-		for i, tl := range found {
+		tools := make([]Summary, 0, len(hits))
+		for i, tl := range hits {
+			found = append(found, tl.Name)
 			copies := c.Copies(tl.Name)
 			h := t.hintsOf(copies)
 			s := Summary{
-				Name: tl.Name, Title: tl.Title, Description: summary(tl.Description),
+				Name: tl.Name, Title: tl.Title, Description: summary(tl.Description), Server: c.ServerOf(tl.Name),
 				ReadOnly: h.readOnly, Destructive: h.destructive, Idempotent: h.idempotent, OpenWorld: h.openWorld,
 				Note: ambiguousNote(len(copies)),
 			}
@@ -563,11 +598,12 @@ func (t *tools) search(
 	out := SearchOut{Total: c.Len()}
 	if in.Queries == nil {
 		out.Tools = find(queries[0])
-		return nil, out, nil
+	} else {
+		for _, q := range queries {
+			out.Results = append(out.Results, SearchResult{Query: q, Tools: find(q)})
+		}
 	}
-	for _, q := range queries {
-		out.Results = append(out.Results, SearchResult{Query: q, Tools: find(q)})
-	}
+	out.Servers = serversOf(c, found, in.KnownServers)
 	return nil, out, nil
 }
 
@@ -619,6 +655,9 @@ func (t *tools) describe(
 			return nil, DescribeOut{}, errLongName
 		}
 	}
+	if err := checkKnown(in.KnownServers); err != nil {
+		return nil, DescribeOut{}, err
+	}
 	c, err := t.catalog(ctx, req, false)
 	if err != nil {
 		return nil, DescribeOut{}, err
@@ -640,11 +679,16 @@ func (t *tools) describe(
 			continue
 		}
 		out.Tools = append(out.Tools, Detail{
-			Name: tl.Name, Title: tl.Title, Description: tl.Description,
+			Name: tl.Name, Title: tl.Title, Description: tl.Description, Server: c.ServerOf(tl.Name),
 			InputSchema: tl.InputSchema, OutputSchema: tl.OutputSchema, Annotations: t.annotations(c.Copies(name)),
 			Note: ambiguousNote(len(c.Copies(name))),
 		})
 	}
+	described := make([]string, 0, len(out.Tools))
+	for _, d := range out.Tools {
+		described = append(described, d.Name)
+	}
+	out.Servers = serversOf(c, described, in.KnownServers)
 	return nil, out, nil
 }
 

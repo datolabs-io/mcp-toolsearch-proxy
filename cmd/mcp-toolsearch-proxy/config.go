@@ -37,10 +37,11 @@ const (
 )
 
 // Defaults of what the proxy passes on: the upstream server's instructions
-// up to this many characters, and the input schemas of this many of the
-// best search matches.
+// up to this many characters, so that they fit with the proxy's own under
+// the 4,096 a client such as Claude Code keeps, and the input schemas of
+// this many of the best search matches.
 const (
-	defaultMaxInstructions = 10000
+	defaultMaxInstructions = 3000
 	defaultSearchSchemas   = 3
 )
 
@@ -161,6 +162,7 @@ func parseConfigWith(
 	maxInstructions = env("TOOLSEARCH_MAX_INSTRUCTIONS", strconv.Itoa(defaultMaxInstructions))
 	fs.StringVar(&maxInstructions, "max-instructions", maxInstructions,
 		"how many characters of the upstream server's instructions the handshake forwards; longer ones are cut, "+
+			"and a gateway's servers are listed by name, their instructions coming with their tools; "+
 			"0 forwards none (TOOLSEARCH_MAX_INSTRUCTIONS)")
 	searchSchemas = env("TOOLSEARCH_SEARCH_SCHEMAS", strconv.Itoa(defaultSearchSchemas))
 	fs.StringVar(&searchSchemas, "search-schemas", searchSchemas,

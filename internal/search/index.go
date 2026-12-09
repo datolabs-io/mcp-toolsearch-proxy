@@ -22,6 +22,11 @@ const (
 	weightName  = 3
 	weightTitle = 2
 	weightBody  = 1
+	// weightServer is a word of what the tool's server is for, which every
+	// tool of that server shares, so it says the least of one tool. It
+	// adds nothing to a tool's length either, so a server that says much
+	// does not push its tools down for words it does not share.
+	weightServer = 0.5
 )
 
 // rrfK damps reciprocal rank fusion: the larger it is, the less the very
@@ -41,6 +46,10 @@ type Doc struct {
 	Title       string
 	Description string
 	Params      []Param
+	// Server is what the tool's server says it is for, such as the first
+	// sentence of its instructions. Lexical ranking reads it; Text leaves
+	// it out, so the tool's own words alone place it by meaning.
+	Server string
 }
 
 // Text is what an embedding model is given for d: its name, with the
@@ -107,6 +116,9 @@ func NewIndex(docs []Doc, vecs [][]float32) *Index {
 		for _, p := range d.Params {
 			add(p.Name, weightBody)
 			add(p.Description, weightBody)
+		}
+		for _, tok := range Tokens(d.Server) {
+			tf[tok] += weightServer
 		}
 		for tok := range tf {
 			ix.df[tok]++

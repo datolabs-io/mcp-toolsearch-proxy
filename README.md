@@ -8,13 +8,14 @@
 request carries 97% fewer tokens of tool definitions, a task costs about half as much, and the model reaches the right
 tool nearly as often as with every tool loaded ([benchmarks](docs/benchmarks.md)).
 
-It is an [MCP](https://modelcontextprotocol.io) server that puts six tools in front of an MCP server with far too many
+It is an [MCP](https://modelcontextprotocol.io) server that puts seven tools in front of an MCP server with far too many
 to list to a model, such as a gateway that aggregates dozens of servers:
 
 | Tool | Does |
 | --- | --- |
 | `search_tools` | finds the tools that can do what a query describes, with the input schemas of the best few, for up to 5 queries at once; with the built-in model, in English, Lithuanian or any of 100 other languages |
 | `describe_tool` | returns the full description and input schema of up to 10 tools |
+| `get_server_instructions` | returns the whole instructions of servers behind a gateway, by name |
 | `call_read_tool` | calls a tool the upstream marks read-only, and refuses any other |
 | `call_read_tools` | calls up to 10 read-only tools at once, in parallel, with a result for each (`-max-batch-calls`; 0 leaves it out) |
 | `call_write_tool` | calls a tool the upstream marks as one that only adds (`destructiveHint: false`), and refuses any that may delete or overwrite |
@@ -68,11 +69,13 @@ model runs inside the proxy, in pure Go, without a GPU or an embedding service, 
 microseconds. Without the model, search falls back to BM25 alone, which matches only words a tool's text shares with
 the query: it stems no endings but Lithuanian and English ones, and does not split Chinese or Japanese text into words.
 
-The upstream server's own instructions still reach the model. The proxy answers each caller's handshake with its own
-short guidance followed by the upstream's `instructions`, unchanged, as the caller's catalog received them, up to
-`-max-instructions` characters (10,000 by default; longer ones are cut, with a note saying so). Clients cut it again,
-much sooner: Claude Code keeps about 4,000 characters of a server's instructions, so only the start of a long upstream
-text reaches the model (see [docs/clients.md](docs/clients.md#server-instructions-are-cut-by-the-client)). And `search_tools`
+The upstream server's own instructions still reach the model, each server's whole. Behind a gateway that joins the
+instructions of the servers it aggregates, as agentgateway does, the handshake carries the proxy's short guidance and an
+index of those servers, each with the first sentence of its instructions; `search_tools` returns each server's full
+instructions with its tools, and `get_server_instructions` by name. From a single server, the handshake carries its
+`instructions` unchanged, up to `-max-instructions` characters (3,000 by default; longer ones are cut, with a note
+saying so), since clients cut a server's instructions too (see
+[docs/clients.md](docs/clients.md#server-instructions-are-cut-by-the-client)). And `search_tools`
 returns the input schemas of its best few matches (`-search-schemas`, 3 by default), so a call usually follows a
 search directly.
 

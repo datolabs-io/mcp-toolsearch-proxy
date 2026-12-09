@@ -527,7 +527,7 @@ func TestCallReadsTakesAsManyCallsAsConfigured(t *testing.T) {
 		}
 		if c.want == nil {
 			assert.Nil(t, schema, "0 leaves the tool out")
-			assert.Len(t, res.Tools, 5)
+			assert.Len(t, res.Tools, 6)
 			continue
 		}
 		raw, err := json.Marshal(schema)

@@ -31,7 +31,7 @@ func TestConfigDefaults(t *testing.T) {
 	assert.Equal(t, 16, cfg.maxCatalogs)
 	assert.Equal(t, 2*time.Minute, cfg.callTimeout)
 	assert.Empty(t, cfg.upstreamProtocol, "latest: the newest the SDK supports")
-	assert.Equal(t, 10000, cfg.maxInstructions)
+	assert.Equal(t, 3000, cfg.maxInstructions)
 	assert.Equal(t, 3, cfg.searchSchemas)
 	assert.Equal(t, 10, cfg.maxBatchCalls)
 	assert.Equal(t, 3, cfg.listRetries)

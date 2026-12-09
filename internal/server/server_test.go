@@ -152,7 +152,7 @@ func (g *gateway) server(authorization string) *mcp.Server {
 
 // The defaults of main for what the proxy passes on.
 const (
-	maxInstructions = 10000
+	maxInstructions = 3000
 	searchSchemas   = 3
 )
 
@@ -234,7 +234,7 @@ func text(res *mcp.CallToolResult) string {
 	return b.String()
 }
 
-func TestOffersSixTools(t *testing.T) {
+func TestOffersSevenTools(t *testing.T) {
 	t.Parallel()
 	cs := connect(t, proxy(t).url)
 
@@ -250,6 +250,7 @@ func TestOffersSixTools(t *testing.T) {
 		[]string{
 			server.ToolSearch,
 			server.ToolDescribe,
+			server.ToolServerInstructions,
 			server.ToolCallRead,
 			server.ToolCallReads,
 			server.ToolCallWrite,

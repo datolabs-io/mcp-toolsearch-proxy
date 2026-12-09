@@ -137,9 +137,18 @@ type counts struct {
 	Calls map[string]int `json:"calls"`
 }
 
+// weatherInstructions are the weather set's instructions, which the
+// gateway joins with its own under the weather target's name.
+const weatherInstructions = "The weather server forecasts for places in Lithuania. Temperatures are in " +
+	"degrees Celsius."
+
 // mcpServer serves tools at /mcp, without sessions when stateless.
 func mcpServer(set string, tools []tool, stateless bool) http.Handler {
-	srv := mcp.NewServer(&mcp.Implementation{Name: "fixture-" + set, Version: "0"}, nil)
+	var opts *mcp.ServerOptions
+	if set == "weather" {
+		opts = &mcp.ServerOptions{Instructions: weatherInstructions}
+	}
+	srv := mcp.NewServer(&mcp.Implementation{Name: "fixture-" + set, Version: "0"}, opts)
 	var mu sync.Mutex
 	calls := map[string]int{}
 	for _, t := range tools {

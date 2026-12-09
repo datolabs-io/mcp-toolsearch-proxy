@@ -142,7 +142,13 @@ const Unknown = "unknown"
 // otherwise.
 func ToolName(name string) string {
 	switch name {
-	case ToolSearch, ToolDescribe, ToolCallRead, ToolCallReads, ToolCallWrite, ToolCallDestructive:
+	case ToolSearch,
+		ToolDescribe,
+		ToolServerInstructions,
+		ToolCallRead,
+		ToolCallReads,
+		ToolCallWrite,
+		ToolCallDestructive:
 		return name
 	default:
 		return Unknown
