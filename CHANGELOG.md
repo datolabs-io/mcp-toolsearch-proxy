@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.11.1...v0.12.0) (2026-12-09)
+
+
+### Features
+
+* **server:** hand each server's instructions to the model whole, with its tools ([#41](https://github.com/datolabs-io/mcp-toolsearch-proxy/issues/41)) ([a6c57f8](https://github.com/datolabs-io/mcp-toolsearch-proxy/commit/a6c57f880dab18057ea6bb3c29830b260cba79c2))
+
 ## [0.11.1](https://github.com/datolabs-io/mcp-toolsearch-proxy/compare/v0.11.0...v0.11.1) (2026-12-08)
 
 
