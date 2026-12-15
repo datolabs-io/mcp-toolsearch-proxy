@@ -3,30 +3,30 @@
 lockfile_version = 3
 
 [[tools."github:modelcontextprotocol/registry"]]
-version = "1.8.21"
+version = "1.8.26"
 backend = "github:modelcontextprotocol/registry"
-specifiers = ["v1.8.21"]
+specifiers = ["v1.8.26"]
 
 [tools."github:modelcontextprotocol/registry".options]
 matching = "mcp-publisher"
 
 [tools."github:modelcontextprotocol/registry"."platforms.linux-x64"]
-checksum = "sha256:ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59"
+checksum = "sha256:0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137459"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059255"
 
 [tools."github:modelcontextprotocol/registry"."platforms.macos-arm64"]
-checksum = "sha256:6b4b18b59c111931361c34bfb27722cd0d41863ca16ada13d4823f25adf65fb7"
+checksum = "sha256:4fb911a3cfc13601ef8b4472f8da5908f5755b9605ac2efd79724d56e212438e"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137461"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059344"
 
 [tools."github:modelcontextprotocol/registry"."platforms.windows-x64"]
-checksum = "sha256:3603f3fa94d7abec7ae6d041e5502308ea4d62159979f61cde30ad7e168f223e"
+checksum = "sha256:78ce28c93b3f44df8fbb3046be65aa608ca76b919c0b13490b582e8449dd2ab7"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/802137425"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059415"
 
 [[tools.gitleaks]]
 version = "8.30.1"
@@ -49,21 +49,21 @@ url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8
 url_api = "https://api.github.com/repos/gitleaks/gitleaks/releases/assets/378333178"
 
 [[tools.go]]
-version = "1.27.4"
+version = "1.27.5"
 backend = "core:go"
-specifiers = ["1.27.4"]
+specifiers = ["1.27.5"]
 
 [tools.go."platforms.linux-x64"]
-checksum = "sha256:7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
-url = "https://dl.google.com/go/go1.27.4.linux-amd64.tar.gz"
+checksum = "sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"
+url = "https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz"
 
 [tools.go."platforms.macos-arm64"]
-checksum = "sha256:91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4"
-url = "https://dl.google.com/go/go1.27.4.darwin-arm64.tar.gz"
+checksum = "sha256:fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"
+url = "https://dl.google.com/go/go1.27.5.darwin-arm64.tar.gz"
 
 [tools.go."platforms.windows-x64"]
-checksum = "sha256:178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e"
-url = "https://dl.google.com/go/go1.27.4.windows-amd64.zip"
+checksum = "sha256:d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"
+url = "https://dl.google.com/go/go1.27.5.windows-amd64.zip"
 
 [[tools."go:golang.org/x/vuln/cmd/govulncheck"]]
 version = "1.9.0"
@@ -71,49 +71,49 @@ backend = "go:golang.org/x/vuln/cmd/govulncheck"
 specifiers = ["1.9.0"]
 
 [[tools.golangci-lint]]
-version = "2.15.0"
+version = "2.16.0"
 backend = "aqua:golangci/golangci-lint"
-specifiers = ["2.15.0"]
+specifiers = ["2.16.0"]
 
 [tools.golangci-lint."platforms.linux-x64"]
-checksum = "sha256:9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea"
-url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-linux-amd64.tar.gz"
-url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/647132535"
+checksum = "sha256:9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358433"
 provenance = "github-attestations"
 
 [tools.golangci-lint."platforms.macos-arm64"]
-checksum = "sha256:d1e409481a8ca846c4bc97e781eb5cb1bd5c23353a0b3977a1cbda1b1b6447d5"
-url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/647132534"
+checksum = "sha256:8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358600"
 provenance = "github-attestations"
 
 [tools.golangci-lint."platforms.windows-x64"]
-checksum = "sha256:cd7ea6063c95de245e17e5246e42bdc14bb221792c429dbd239ab3a6ade6ca6a"
-url = "https://github.com/golangci/golangci-lint/releases/download/v2.15.0/golangci-lint-2.15.0-windows-amd64.zip"
-url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/647132900"
+checksum = "sha256:56481aba18cd0c47d93598c85e369090375e83c0ee1da0b4e08f381d6cec8219"
+url = "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-windows-amd64.zip"
+url_api = "https://api.github.com/repos/golangci/golangci-lint/releases/assets/855358401"
 provenance = "github-attestations"
 
 [[tools.goreleaser]]
-version = "2.20.3"
+version = "2.20.6"
 backend = "aqua:goreleaser/goreleaser"
-specifiers = ["2.20.3"]
+specifiers = ["2.20.6"]
 
 [tools.goreleaser."platforms.linux-x64"]
-checksum = "sha256:a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.3/goreleaser_Linux_x86_64.tar.gz"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/770449622"
+checksum = "sha256:73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Linux_x86_64.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397604"
 provenance = "github-attestations"
 
 [tools.goreleaser."platforms.macos-arm64"]
-checksum = "sha256:e2c896685fcdb3ec255ce30e86ab073d56f3c02eb539061e749e98d9be1fc2b6"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.3/goreleaser_Darwin_all.tar.gz"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/770449537"
+checksum = "sha256:626cb204a85e69f8863fc46379a741b6ac95316280a275a36c11003ca742a1ad"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Darwin_all.tar.gz"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860397800"
 provenance = "github-attestations"
 
 [tools.goreleaser."platforms.windows-x64"]
-checksum = "sha256:ef69177888fd7f4048a101f3cca8cc62a56b05b246201798fca5214304ba693d"
-url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.3/goreleaser_Windows_x86_64.zip"
-url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/770449693"
+checksum = "sha256:1c0a7e20eda1e5c03218fc115b4da21044f1657281b1b459dc36fa2fd5b787b2"
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Windows_x86_64.zip"
+url_api = "https://api.github.com/repos/goreleaser/goreleaser/releases/assets/860398016"
 provenance = "github-attestations"
 
 [[tools.pre-commit]]

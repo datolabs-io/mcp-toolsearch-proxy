@@ -84,6 +84,66 @@ type Catalog struct {
 	built  time.Time
 }
 
+// New indexes tools, embedding them with emb when it is not nil. A failure
+// to embed leaves the catalog searchable lexically, and is returned
+// alongside it. A name listed more than once is indexed once, as its first
+// tool, and is ambiguous (see Copies): the upstream decides which a call
+// reaches, so the catalog cannot tell which annotations apply.
+func New(ctx context.Context, tools []*mcp.Tool, emb Embedder) (*Catalog, error) {
+	return FromListing(ctx, Listing{Tools: tools}, emb)
+}
+
+// serverSummaryRunes bounds what search reads of a tool's server: the
+// first sentence of its instructions, which usually says what the server
+// is for and what else it is called.
+const serverSummaryRunes = 300
+
+// FromListing indexes the listing's tools as New does, with its
+// instructions split by the servers behind the upstream (see Servers). Each
+// tool is also found by the first sentence of its server's instructions.
+func FromListing(ctx context.Context, listing Listing, emb Embedder) (*Catalog, error) {
+	tools := listing.Tools
+	c := &Catalog{byName: make(map[string]*mcp.Tool, len(tools)), copies: map[string][]*mcp.Tool{}, built: time.Now()}
+	unique := make([]*mcp.Tool, 0, len(tools))
+	for _, t := range tools {
+		if first, seen := c.byName[t.Name]; seen {
+			if _, ok := c.copies[t.Name]; !ok {
+				c.copies[t.Name] = []*mcp.Tool{first}
+			}
+			c.copies[t.Name] = append(c.copies[t.Name], t)
+			continue
+		}
+		c.byName[t.Name] = t
+		unique = append(unique, t)
+	}
+	tools = unique
+	c.tools = tools
+	c.in = splitInstructions(listing.Instructions, tools)
+	docs := make([]search.Doc, len(tools))
+	texts := make([]string, len(tools))
+	// Each server's summary is made once: its tools share it.
+	summaries := make(map[string]string, len(c.in.servers))
+	for _, srv := range c.in.servers {
+		summaries[srv.Name] = srv.Summary(serverSummaryRunes)
+	}
+	for i, t := range tools {
+		docs[i] = Doc(t)
+		texts[i] = docs[i].Text()
+		docs[i].Server = summaries[c.ServerOf(t.Name)]
+	}
+	var vecs [][]float32
+	var err error
+	if emb != nil && len(tools) > 0 {
+		if vecs, err = emb.Embed(ctx, texts); err != nil {
+			vecs, err = nil, fmt.Errorf("catalog: embed tools: %w", err)
+		} else if len(vecs) != len(texts) {
+			vecs, err = nil, errors.New("catalog: embed tools: wrong number of vectors")
+		}
+	}
+	c.ix = search.NewIndex(docs, vecs)
+	return c, err
+}
+
 // Copies returns every tool the upstream lists under name: one, several
 // when the name is ambiguous, or none when no tool has it. Which of several
 // a call reaches is up to the upstream.
@@ -205,66 +265,6 @@ func (c *Catalog) warnAmbiguous(ctx context.Context, logger *slog.Logger) {
 	}
 	logger.WarnContext(ctx, "the upstream lists tool names more than once", "names", len(names),
 		slog.Group("ambiguous", attrs...))
-}
-
-// New indexes tools, embedding them with emb when it is not nil. A failure
-// to embed leaves the catalog searchable lexically, and is returned
-// alongside it. A name listed more than once is indexed once, as its first
-// tool, and is ambiguous (see Copies): the upstream decides which a call
-// reaches, so the catalog cannot tell which annotations apply.
-func New(ctx context.Context, tools []*mcp.Tool, emb Embedder) (*Catalog, error) {
-	return FromListing(ctx, Listing{Tools: tools}, emb)
-}
-
-// serverSummaryRunes bounds what search reads of a tool's server: the
-// first sentence of its instructions, which usually says what the server
-// is for and what else it is called.
-const serverSummaryRunes = 300
-
-// FromListing indexes the listing's tools as New does, with its
-// instructions split by the servers behind the upstream (see Servers). Each
-// tool is also found by the first sentence of its server's instructions.
-func FromListing(ctx context.Context, listing Listing, emb Embedder) (*Catalog, error) {
-	tools := listing.Tools
-	c := &Catalog{byName: make(map[string]*mcp.Tool, len(tools)), copies: map[string][]*mcp.Tool{}, built: time.Now()}
-	unique := make([]*mcp.Tool, 0, len(tools))
-	for _, t := range tools {
-		if first, seen := c.byName[t.Name]; seen {
-			if _, ok := c.copies[t.Name]; !ok {
-				c.copies[t.Name] = []*mcp.Tool{first}
-			}
-			c.copies[t.Name] = append(c.copies[t.Name], t)
-			continue
-		}
-		c.byName[t.Name] = t
-		unique = append(unique, t)
-	}
-	tools = unique
-	c.tools = tools
-	c.in = splitInstructions(listing.Instructions, tools)
-	docs := make([]search.Doc, len(tools))
-	texts := make([]string, len(tools))
-	// Each server's summary is made once: its tools share it.
-	summaries := make(map[string]string, len(c.in.servers))
-	for _, srv := range c.in.servers {
-		summaries[srv.Name] = srv.Summary(serverSummaryRunes)
-	}
-	for i, t := range tools {
-		docs[i] = Doc(t)
-		texts[i] = docs[i].Text()
-		docs[i].Server = summaries[c.ServerOf(t.Name)]
-	}
-	var vecs [][]float32
-	var err error
-	if emb != nil && len(tools) > 0 {
-		if vecs, err = emb.Embed(ctx, texts); err != nil {
-			vecs, err = nil, fmt.Errorf("catalog: embed tools: %w", err)
-		} else if len(vecs) != len(texts) {
-			vecs, err = nil, errors.New("catalog: embed tools: wrong number of vectors")
-		}
-	}
-	c.ix = search.NewIndex(docs, vecs)
-	return c, err
 }
 
 // Store keeps a catalog per caller, built from that caller's own list of
