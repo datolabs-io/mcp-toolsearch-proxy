@@ -9,7 +9,7 @@ build/
 *.test
 **/bin/**
 *.out
-coverage.*
+/coverage.*
 *.coverprofile
 profile.cov
 
