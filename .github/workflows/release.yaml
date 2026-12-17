@@ -34,7 +34,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
-      - uses: googleapis/release-please-action@v5.0.0
+      - uses: googleapis/release-please-action@v5.0.2
         id: release
         with:
           token: ${{ steps.app.outputs.token }}
@@ -62,7 +62,7 @@ jobs:
       # writes: every tool is downloaded fresh and checked against mise.lock
       # (the action installs in locked mode when the lock file is present).
       # Only the tools the release needs are installed.
-      - uses: jdx/mise-action@v5.5.0
+      - uses: jdx/mise-action@v5.6.1
         with:
           cache: false
           install_args: go goreleaser syft
@@ -145,7 +145,7 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
-      - uses: jdx/mise-action@v5.5.0
+      - uses: jdx/mise-action@v5.6.1
         with:
           cache: false
           install_args: github:modelcontextprotocol/registry
