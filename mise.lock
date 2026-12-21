@@ -3,30 +3,30 @@
 lockfile_version = 3
 
 [[tools."github:modelcontextprotocol/registry"]]
-version = "1.8.26"
+version = "1.8.36"
 backend = "github:modelcontextprotocol/registry"
-specifiers = ["v1.8.26"]
+specifiers = ["v1.8.36"]
 
 [tools."github:modelcontextprotocol/registry".options]
 matching = "mcp-publisher"
 
 [tools."github:modelcontextprotocol/registry"."platforms.linux-x64"]
-checksum = "sha256:0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6"
+checksum = "sha256:3d76bc8282264915d92b5a6ca4b9936f30ab4198224934252e1ca7938b10cde4"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059255"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.36/mcp-publisher_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/898396939"
 
 [tools."github:modelcontextprotocol/registry"."platforms.macos-arm64"]
-checksum = "sha256:4fb911a3cfc13601ef8b4472f8da5908f5755b9605ac2efd79724d56e212438e"
+checksum = "sha256:e6cad1600de6ed118233e50a9ff5ad6b97939baa59c78e8cff76d875e4ab68d2"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059344"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.36/mcp-publisher_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/898397025"
 
 [tools."github:modelcontextprotocol/registry"."platforms.windows-x64"]
-checksum = "sha256:78ce28c93b3f44df8fbb3046be65aa608ca76b919c0b13490b582e8449dd2ab7"
+checksum = "sha256:7f157d555c942c568e5ac4f85a8c8407c2bc86ffd8f061cd422bccac6f33002b"
 checksum_source = "mise-versions"
-url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_windows_amd64.tar.gz"
-url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/866059415"
+url = "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.36/mcp-publisher_windows_amd64.tar.gz"
+url_api = "https://api.github.com/repos/modelcontextprotocol/registry/releases/assets/898397067"
 
 [[tools.gitleaks]]
 version = "8.30.1"
@@ -132,24 +132,24 @@ url = "https://github.com/pre-commit/pre-commit/releases/download/v4.7.0/pre-com
 url_api = "https://api.github.com/repos/pre-commit/pre-commit/releases/assets/637459099"
 
 [[tools.syft]]
-version = "1.57.2"
+version = "1.58.0"
 backend = "aqua:anchore/syft"
-specifiers = ["1.57.2"]
+specifiers = ["1.58.0"]
 
 [tools.syft."platforms.linux-x64"]
-checksum = "sha256:ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b"
-url = "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/anchore/syft/releases/assets/756262255"
+checksum = "sha256:8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125890"
 provenance = "cosign"
 
 [tools.syft."platforms.macos-arm64"]
-checksum = "sha256:38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224"
-url = "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/anchore/syft/releases/assets/756262237"
+checksum = "sha256:24818be31c9473ad791e80802412e0942da8a2747facb53432b0c3053a699053"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125861"
 provenance = "cosign"
 
 [tools.syft."platforms.windows-x64"]
-checksum = "sha256:0a10e03ffd124c304fd7e7491262dba2e5f68eb12378b106d7525146675b2e3a"
-url = "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_windows_amd64.zip"
-url_api = "https://api.github.com/repos/anchore/syft/releases/assets/756262238"
+checksum = "sha256:ded1dc54ffa38b527ec49d075ae3725ed1b772582c0388a848cfdaebbae73d5f"
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/anchore/syft/releases/assets/892125858"
 provenance = "cosign"
