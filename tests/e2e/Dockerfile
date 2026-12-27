@@ -1,7 +1,7 @@
 # Images for the end-to-end tests, built from the working tree: the proxy,
 # and the fixture MCP servers. Releases are built by GoReleaser instead (see
 # the Dockerfile at the root).
-FROM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY vendor vendor
